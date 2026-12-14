@@ -1,0 +1,157 @@
+import { z } from 'zod'
+import { NODE_KIND } from '@easy-rss/shared'
+import type { Anchor, ExcerptMark, MapNode } from '@easy-rss/shared'
+import { db } from '@/infra/db'
+
+const COLS = `id, board_id, kind, text, summary, color, article_id, pid, sid, source_id,
+  title, x, y, card_id, inbox, created_at, updated_at`
+
+const INSERT_SQL = `INSERT INTO map_nodes (${COLS}) VALUES (
+  @id, @boardId, @kind, @text, @summary, @color, @articleId, @pid, @sid, @sourceId,
+  @title, @x, @y, @cardId, @inbox, @createdAt, @updatedAt)`
+const UPDATE_SQL = `UPDATE map_nodes SET text = @text, summary = @summary, color = @color,
+  x = @x, y = @y, card_id = @cardId, inbox = @inbox, updated_at = @updatedAt WHERE id = @id`
+const DELETE_SQL = 'DELETE FROM map_nodes WHERE id = ?'
+const UNLINK_SQL = 'UPDATE map_nodes SET card_id = NULL, updated_at = ? WHERE card_id = ?'
+const BY_ID_SQL = `SELECT ${COLS} FROM map_nodes WHERE board_id = ? AND id = ?`
+const LIST_SQL = `SELECT ${COLS} FROM map_nodes WHERE board_id = ? ORDER BY created_at, rowid`
+const ANCHOR_SQL = `SELECT ${COLS} FROM map_nodes
+  WHERE board_id = ? AND article_id = ? AND pid = ? AND sid IS ? LIMIT 1`
+const INBOX_SQL = 'SELECT COUNT(*) AS n FROM map_nodes WHERE board_id = ? AND inbox = 1'
+const MARKS_SQL = `SELECT n.pid AS pid, n.sid AS sid, n.id AS node_id, n.board_id AS board_id,
+  b.color AS color FROM map_nodes n JOIN boards b ON b.id = n.board_id
+  WHERE n.article_id = ? AND n.pid IS NOT NULL ORDER BY n.created_at, n.rowid`
+
+const rowSchema = z.object({
+  id: z.string(),
+  board_id: z.string(),
+  kind: z.nativeEnum(NODE_KIND),
+  text: z.string(),
+  summary: z.string(),
+  color: z.string(),
+  article_id: z.string().nullable(),
+  pid: z.string().nullable(),
+  sid: z.string().nullable(),
+  source_id: z.string().nullable(),
+  title: z.string(),
+  x: z.number(),
+  y: z.number(),
+  card_id: z.string().nullable(),
+  inbox: z.number(),
+  created_at: z.number(),
+  updated_at: z.number(),
+})
+
+const markSchema = z.object({
+  pid: z.string(),
+  sid: z.string().nullable(),
+  node_id: z.string(),
+  board_id: z.string(),
+  color: z.string(),
+})
+
+const countSchema = z.object({ n: z.number() })
+
+type NodeRow = z.infer<typeof rowSchema>
+
+export function insertNode(node: MapNode): void {
+  db()
+    .prepare(INSERT_SQL)
+    .run(_toParams(node))
+}
+
+export function updateNode(node: MapNode): void {
+  db()
+    .prepare(UPDATE_SQL)
+    .run(_toParams(node))
+}
+
+export function deleteNode(id: string): void {
+  db().prepare(DELETE_SQL).run(id)
+}
+
+// 卡片被删后，所有画板里指向它的节点都解除关联
+export function clearCard(cardId: string, now: number): void {
+  db().prepare(UNLINK_SQL).run(now, cardId)
+}
+
+export function readNode(boardId: string, id: string): MapNode | null {
+  const row = rowSchema.optional().parse(db().prepare(BY_ID_SQL).get(boardId, id))
+  return row ? _toNode(row) : null
+}
+
+export function readNodes(boardId: string): MapNode[] {
+  return z.array(rowSchema).parse(db().prepare(LIST_SQL).all(boardId)).map(_toNode)
+}
+
+// 同画板同 anchor（articleId + pid + sid）的已有节点
+export function findAnchor(boardId: string, anchor: Anchor): MapNode | null {
+  const args = [boardId, anchor.articleId, anchor.pid, anchor.sid ?? null]
+  const row = rowSchema.optional().parse(db().prepare(ANCHOR_SQL).get(args))
+  return row ? _toNode(row) : null
+}
+
+export function countInbox(boardId: string): number {
+  return countSchema.parse(db().prepare(INBOX_SQL).get(boardId)).n
+}
+
+export function readMarks(articleId: string): ExcerptMark[] {
+  const rows = z.array(markSchema).parse(db().prepare(MARKS_SQL).all(articleId))
+  return rows.map((row): ExcerptMark => ({
+    pid: row.pid,
+    sid: row.sid,
+    nodeId: row.node_id,
+    boardId: row.board_id,
+    color: row.color,
+  }))
+}
+
+function _toParams(node: MapNode): Record<string, string | number | null> {
+  return {
+    id: node.id,
+    boardId: node.boardId,
+    kind: node.kind,
+    text: node.text,
+    summary: node.summary,
+    color: node.color,
+    articleId: node.anchor?.articleId ?? null,
+    pid: node.anchor?.pid ?? null,
+    sid: node.anchor?.sid ?? null,
+    sourceId: node.sourceId,
+    title: node.title,
+    x: node.x,
+    y: node.y,
+    cardId: node.cardId,
+    inbox: node.inbox ? 1 : 0,
+    createdAt: node.createdAt,
+    updatedAt: node.updatedAt,
+  }
+}
+
+function _toNode(row: NodeRow): MapNode {
+  return {
+    id: row.id,
+    boardId: row.board_id,
+    kind: row.kind,
+    text: row.text,
+    summary: row.summary,
+    color: row.color,
+    anchor: _toAnchor(row),
+    sourceId: row.source_id,
+    title: row.title,
+    x: row.x,
+    y: row.y,
+    cardId: row.card_id,
+    inbox: row.inbox === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function _toAnchor(row: NodeRow): Anchor | null {
+  if (row.article_id === null || row.pid === null) {
+    return null
+  }
+  const base = { articleId: row.article_id, pid: row.pid }
+  return row.sid === null ? base : { ...base, sid: row.sid }
+}

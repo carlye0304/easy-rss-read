@@ -1,0 +1,232 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  color: var(--ink-1);
+  background: var(--bg);
+  font: 13px var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .3s, color .3s;
+}
+
+button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: none;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  margin: 0;
+  padding: 0;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color var(--t-micro), background-color var(--t-micro), opacity var(--t-micro);
+}
+
+button:disabled {
+  opacity: .32;
+  cursor: default;
+}
+
+button:active:not(:disabled) > svg {
+  transform: scale(.94);
+}
+
+button:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button[aria-pressed="true"],
+button[aria-selected="true"] {
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    color: var(--accent);
+  }
+}
+
+input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+  min-width: 0;
+}
+
+input::placeholder {
+  color: var(--ink-3);
+}
+
+.pop {
+  background: var(--surface);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--r-md);
+}
+
+.glyph {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+
+.glyph-mark {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 17px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--surface);
+  font: 600 10px/17px var(--sans);
+  pointer-events: none;
+}
+
+.badge[data-bump] {
+  animation: bump .42s var(--ease);
+}
+
+.danger-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger-dot);
+}
+
+.undo {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: calc(28px + var(--safe-b));
+  translate: -50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--accent);
+  animation: lift .2s var(--ease);
+}
+
+.undo-ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.undo-ring circle {
+  stroke-dasharray: 100;
+  animation: drain 4s linear forwards;
+}
+
+.flight {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  color: var(--accent);
+  font: 16px var(--serif);
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes drain {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  18% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: .001ms !important;
+    animation-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
