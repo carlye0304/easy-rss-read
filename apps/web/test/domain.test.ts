@@ -23,6 +23,20 @@ describe('route domain', () => {
     expect(map.boardId).toBe('b-9')
     expect(map.nodeId).toBe('n-3')
     expect(formatRoute(map)).toBe('/studio/b-9?n=n-3')
+    expect(parseRoute('/settings', '').room).toBe(ROOM.SETTINGS)
+    expect(formatRoute(parseRoute('/settings', ''))).toBe('/settings')
+  })
+
+  it('pre-chunks common English phrases and collocations while preserving single-word mode', () => {
+    const pieces = splitWords('Coding agents take advantage of context window in order to scale up.')
+    expect(pieces.filter((p) => p.phrase).map((p) => p.lower)).toEqual([
+      'coding agents',
+      'take advantage of',
+      'context window',
+      'in order to',
+      'scale up',
+    ])
+    expect(splitWords('take advantage of', false).filter((p) => p.phrase)).toHaveLength(0)
   })
 })
 

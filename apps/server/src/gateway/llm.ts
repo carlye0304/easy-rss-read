@@ -99,6 +99,30 @@ export async function llmGloss(input: GlossIn): Promise<string | null> {
   return out ? out.meaning : null
 }
 
+const PROBE_MS = 12_000
+const SEARCH_PATH = '/v1/tools/search'
+const PROBE_TOKENS = 4
+const PROBE_PROMPT = 'ok'
+
+export function probeEndpoint(
+  base: string,
+  key: string,
+  model: string,
+  isSearch: boolean,
+): Promise<Response> {
+  const root = base.replace(TAIL_SLASH_RE, '')
+  const url = isSearch ? `${root}${SEARCH_PATH}` : `${root}${CHAT_PATH}`
+  const body = isSearch
+    ? { query: PROBE_PROMPT, max_results: 1 }
+    : { model, max_tokens: PROBE_TOKENS, messages: [{ role: ROLE_USER, content: PROBE_PROMPT }] }
+  return fetch(url, {
+    method: POST_METHOD,
+    headers: { authorization: `Bearer ${key}`, 'content-type': JSON_TYPE },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(PROBE_MS),
+  })
+}
+
 async function _chatJson<T>(input: ChatIn<T>): Promise<T | null> {
   if (!llmReady()) {
     return null

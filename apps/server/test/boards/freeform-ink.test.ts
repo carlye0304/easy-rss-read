@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  AI_CHANNEL,
   CANVAS_STYLE,
   EDGE_KIND,
   INK_TOOL,
   NODE_SHAPE,
+  aiConfigSchema,
   boardViewSchema,
   inkListSchema,
   mapEdgeSchema,
@@ -93,9 +95,33 @@ describe('freeform canvas, edge labels, canvas style and ink layer API', () => {
     expect(renamed.edges.find((e) => e.id === edge.id)?.label).toBe('Pass')
 
     const prefs = prefsSchema.parse(
-      await _json('/api/prefs', 'PATCH', { canvasStyle: CANVAS_STYLE.BLUEPRINT }),
+      await _json('/api/prefs', 'PATCH', {
+        canvasStyle: CANVAS_STYLE.BLUEPRINT,
+        readerWidth: 860,
+        phraseChunk: false,
+      }),
     )
-    expect(prefs.canvasStyle).toBe(CANVAS_STYLE.BLUEPRINT)
+    expect(prefs).toMatchObject({
+      canvasStyle: CANVAS_STYLE.BLUEPRINT,
+      readerWidth: 860,
+      phraseChunk: false,
+    })
+
+    const savedAi = aiConfigSchema.parse(
+      await _json('/api/ai/config', 'POST', {
+        [AI_CHANNEL.MAIN]: {
+          baseUrl: 'https://api.example.com/v1',
+          model: 'deepseek-chat',
+          apiKey: 'sk-test-1234567890abcd',
+        },
+      }),
+    )
+    expect(savedAi.main).toMatchObject({
+      baseUrl: 'https://api.example.com/v1',
+      model: 'deepseek-chat',
+      hasKey: true,
+      keyHint: 'sk-•••abcd',
+    })
   })
 
   it('stores, lists, and deletes pressure strokes across board and article scopes', async () => {

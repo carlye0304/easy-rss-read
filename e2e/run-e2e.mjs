@@ -907,8 +907,8 @@ async function runDesktopV5Suite(browser, report) {
     report,
   )
 
-  // Return to Shelf and click the Study Set notebook cover to open split MarginNote workbench
-  await page.locator('button.set-name[aria-label="Back to library"]').click()
+  // Return to Shelf via top Library tab (clicking topic name opens Study Set switcher!)
+  await page.locator('nav.rooms[aria-label="Rooms"] button[aria-label="Library"]').click()
   await page.locator('.shell[data-room="shelf"]').waitFor({ state: 'visible', timeout: 10_000 })
   await pause(page, 400)
   await firstCover.click()

@@ -28,15 +28,30 @@
 }
 
 .set-name {
-  gap: 12px;
+  gap: 10px;
   padding: 0 8px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 8px;
   color: var(--ink-1);
-  font: 600 21px/1.2 var(--serif);
+  font: 600 19px/1.2 var(--serif);
   letter-spacing: -.02em;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   justify-content: flex-start;
+  transition: background-color var(--t1);
+}
+
+.set-name:hover,
+.set-name[aria-pressed='true'] {
+  background: var(--surface-2);
+}
+
+.set-chev {
+  flex: none;
+  color: var(--ink-3);
+  margin-left: -4px;
 }
 
 .set-name > span,
@@ -44,12 +59,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.set-pick-btn {
-  min-width: 32px;
-  width: 32px;
-  color: var(--ink-3);
 }
 
 .set-pop {
@@ -98,22 +107,23 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
 }
 
-/* 顶栏多文章切换胶囊与弹层（不占阅读区垂直空间） */
+/* 顶栏多文章轻量计数入口（无粗圆框，平贴排版） */
 .doc-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  min-width: 44px;
-  padding: 0 10px;
-  margin-left: 4px;
-  border-radius: var(--round);
-  border: var(--line);
-  background: var(--surface);
-  color: var(--ink-2);
-  font: 550 12px/1 var(--sans);
+  gap: 4px;
+  height: 28px;
+  min-height: 28px;
+  min-width: 0;
+  padding: 0 7px;
+  margin-left: 2px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font: 500 12px/1 var(--sans);
   flex: none;
-  transition: background-color var(--t1), color var(--t1), border-color var(--t1);
+  transition: background-color var(--t1), color var(--t1);
 }
 
 .doc-pill:hover,

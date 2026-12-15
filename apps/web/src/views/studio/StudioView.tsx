@@ -98,6 +98,7 @@ function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {
       onTrans={studioAct.toggleBilingual}
       onStar={studioAct.toggleStar}
       onType={studioAct.toggleType}
+      onSettings={studioAct.openSettings}
     />
   )
 }

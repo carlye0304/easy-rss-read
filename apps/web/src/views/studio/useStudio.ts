@@ -11,6 +11,7 @@ import type { Detent } from '@/domain/studio/split'
 import {
   PANEL,
   SIDE_MODE,
+  openSettings,
   openShelf,
   setPanel,
   setSide,
@@ -123,6 +124,7 @@ export function useStudio(): StudioModel {
 
 export const studioAct = Object.freeze({
   openShelf,
+  openSettings,
   openMap: () => { setSide(SIDE_MODE.MAP) },
   toggleMap,
   toggleTutor: toggleIsland,

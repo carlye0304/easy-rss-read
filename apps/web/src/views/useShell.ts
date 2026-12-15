@@ -7,6 +7,7 @@ import {
   closePanel,
   initRoute,
   loadPrefs,
+  openSettings,
   runUndo,
   setPanel,
   setPrefs,
@@ -31,6 +32,7 @@ const EVT_RESIZE = 'resize'
 const EVT_VIS = 'visibilitychange'
 const EVT_CHANGE = 'change'
 const PROP_SIZE = '--size'
+const PROP_MEASURE = '--measure'
 const THEME_QUERY_KEY = 'theme'
 const PREVIEW_THEMES: ReadonlySet<string> = new Set(['paper', 'light', 'sepia', 'dark'])
 
@@ -55,7 +57,7 @@ export function useShell(): ShellModel {
   const [keysOpen, setKeysOpen] = useState(false)
 
   _useBootEffect()
-  _useThemeEffect(app.prefs.theme, app.prefs.font, app.prefs.fontSize)
+  _useThemeEffect(app.prefs.theme, app.prefs.font, app.prefs.fontSize, app.prefs.readerWidth)
   useGlobalKeys(keysOpen, setKeysOpen)
 
   return {
@@ -79,8 +81,10 @@ export const shellAct = Object.freeze({
   setPrefs,
   submitConfig,
   runUndo,
+  openSettings,
   isShelf: (room: Room) => room === ROOM.SHELF,
   isReview: (room: Room) => room === ROOM.REVIEW,
+  isSettings: (room: Room) => room === ROOM.SETTINGS,
   isTypeOpen: (panel: AppSnap['panel']) => panel === PANEL.TYPE,
 })
 
@@ -130,6 +134,7 @@ function _useThemeEffect(
   theme: AppSnap['prefs']['theme'],
   font: AppSnap['prefs']['font'],
   fontSize: number,
+  readerWidth: number,
 ): void {
   const [sysDark, setSysDark] = useState(() => window.matchMedia(DARK_QUERY).matches)
 
@@ -152,5 +157,6 @@ function _useThemeEffect(
       : resolveTheme(theme, sysDark)
     root.dataset.font = font
     root.style.setProperty(PROP_SIZE, `${String(fontSize)}px`)
-  }, [theme, font, fontSize, sysDark])
+    root.style.setProperty(PROP_MEASURE, `${String(readerWidth)}px`)
+  }, [theme, font, fontSize, readerWidth, sysDark])
 }

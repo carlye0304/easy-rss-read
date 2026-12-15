@@ -245,6 +245,10 @@
   transition: background-color .14s;
 }
 
+.word[data-phrase]:not([data-state]) {
+  text-decoration: underline dotted color-mix(in srgb, var(--ink-3) 34%, transparent) 1px;
+}
+
 .word[data-state="looked"] {
   text-decoration: underline dotted color-mix(in srgb, var(--ink-3) 72%, transparent) 1px;
 }

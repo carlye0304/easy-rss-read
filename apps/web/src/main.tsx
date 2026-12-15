@@ -9,7 +9,7 @@ import '@/styles/chrome.css'
 import '@/styles/studio/studio.css'
 import '@/styles/reader.css'
 import '@/styles/review.css'
-import '@/styles/board.css'
+import '@/styles/board-all.css'
 
 const ROOT_SELECTOR = '#root'
 

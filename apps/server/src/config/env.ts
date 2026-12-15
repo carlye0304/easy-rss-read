@@ -63,12 +63,46 @@ const envSchema = z.strictObject({
 
 export type ServerEnv = z.infer<typeof envSchema>
 
+export interface AiOverride {
+  readonly aiBase?: string
+  readonly aiKey?: string
+  readonly aiModel?: string
+  readonly searchBase?: string
+  readonly searchKey?: string
+  readonly tutorBase?: string
+  readonly tutorKey?: string
+  readonly tutorModel?: string
+  readonly workerBase?: string
+  readonly workerKey?: string
+  readonly workerModel?: string
+}
+
+let runtimeAi: AiOverride | null = null
+
+export function setAiOverride(next: AiOverride | null): void {
+  runtimeAi = next
+}
+
 export function readEnv(): ServerEnv {
   const rawPort = process.env.PORT ? Number(process.env.PORT) : DEFAULT_PORT
+  const base = _readTexts()
   return envSchema.parse({
     port: Number.isFinite(rawPort) ? rawPort : DEFAULT_PORT,
-    ..._readTexts(),
+    ..._applyAi(base, runtimeAi),
   })
+}
+
+function _applyAi(base: Record<EnvKey, string>, over: AiOverride | null): Record<EnvKey, string> {
+  if (!over) {
+    return base
+  }
+  const out: Record<EnvKey, string> = { ...base }
+  for (const [k, val] of Object.entries(over)) {
+    if (val) {
+      out[k as EnvKey] = val
+    }
+  }
+  return out
 }
 
 function _readTexts(): Record<EnvKey, string> {

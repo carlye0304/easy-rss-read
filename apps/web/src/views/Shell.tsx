@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
-import { BrandMark, TypeGlyph } from '@/components/chrome/Glyphs'
+import { BrandMark, GearGlyph, TypeGlyph } from '@/components/chrome/Glyphs'
 import { RoomSwitcher } from '@/components/chrome/RoomSwitcher'
 import { BoardPanel } from '@/views/board/BoardPanel'
 import { ReaderView } from '@/views/reader/ReaderView'
 import { ReviewView } from '@/views/review/ReviewView'
+import { SettingsView } from '@/views/settings/SettingsView'
 import { ShelfView } from '@/views/shelf/ShelfView'
 import { ShellPopovers } from '@/views/ShellPopovers'
 import { StudioView } from '@/views/studio/StudioView'
@@ -39,31 +40,14 @@ export function Shell(): ReactElement {
 
 function RoomStage({ model }: { readonly model: ShellModel }): ReactElement {
   const room = model.app.route.room
+  if (shellAct.isSettings(room)) {
+    return <main className="room-main settings-room room-enter"><SettingsView /></main>
+  }
   if (shellAct.isReview(room)) {
-    return (
-      <main className="room-main">
-        <ReviewView />
-      </main>
-    )
+    return <main className="room-main"><ReviewView /></main>
   }
   if (shellAct.isShelf(room)) {
-    return (
-      <main className="room-main shelf-room room-enter">
-        <header className="topline shelf-top">
-          <BrandMark />
-          <button
-            type="button"
-            aria-label="Appearance"
-            title="Appearance"
-            aria-pressed={shellAct.isTypeOpen(model.app.panel)}
-            onClick={shellAct.toggleType}
-          >
-            <TypeGlyph />
-          </button>
-        </header>
-        <ShelfView learnStrip={<ShelfLearnStrip />} />
-      </main>
-    )
+    return <ShelfStage panel={model.app.panel} />
   }
   return (
     <main className="room-main">
@@ -74,6 +58,36 @@ function RoomStage({ model }: { readonly model: ShellModel }): ReactElement {
         briefPane={<TutorBriefStage />}
         islandPane={<TutorIslandHost />}
       />
+    </main>
+  )
+}
+
+function ShelfStage({ panel }: { readonly panel: ShellModel['app']['panel'] }): ReactElement {
+  return (
+    <main className="room-main shelf-room room-enter">
+      <header className="topline shelf-top">
+        <BrandMark />
+        <div className="shelf-top-acts">
+          <button
+            type="button"
+            aria-label="Appearance"
+            title="Appearance"
+            aria-pressed={shellAct.isTypeOpen(panel)}
+            onClick={shellAct.toggleType}
+          >
+            <TypeGlyph />
+          </button>
+          <button
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            onClick={shellAct.openSettings}
+          >
+            <GearGlyph />
+          </button>
+        </div>
+      </header>
+      <ShelfView learnStrip={<ShelfLearnStrip />} />
     </main>
   )
 }

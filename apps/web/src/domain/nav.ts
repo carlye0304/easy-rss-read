@@ -10,6 +10,7 @@ export const ROOM_LABEL: Readonly<Record<Room, string>> = Object.freeze({
   [ROOM.SHELF]: 'Library',
   [ROOM.STUDIO]: 'Studio',
   [ROOM.REVIEW]: 'Review',
+  [ROOM.SETTINGS]: 'Settings',
 })
 
 export function formatBadge(count: number): string {

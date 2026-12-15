@@ -1,5 +1,15 @@
 import { Hono } from 'hono'
-import { cardInSchema, cardQuerySchema, cleanInSchema, lookupInSchema, reviewInSchema, transInSchema } from '@easy-rss/shared'
+import {
+  aiPatchSchema,
+  cardInSchema,
+  cardQuerySchema,
+  cleanInSchema,
+  lookupInSchema,
+  probeInSchema,
+  reviewInSchema,
+  transInSchema,
+} from '@easy-rss/shared'
+import { getAiConfig, saveAiConfig, testAiChannel } from '@/domains/ai/application/ai-config'
 import { getCard } from '@/domains/cards/application/cards'
 import { reviewCard, undoReview } from '@/domains/cards/application/review'
 import { makeCard, removeCard, removeTarget } from '@/flows/make-card'
@@ -11,6 +21,18 @@ const ID_PARAM = 'id'
 const LEMMA_PARAM = 'lemma'
 
 export const studyRoutes = new Hono()
+
+studyRoutes.get('/ai/config', (ctx) => ctx.json(getAiConfig()))
+
+studyRoutes.post('/ai/config', async (ctx) => {
+  const input = await readBody(ctx, aiPatchSchema)
+  return ctx.json(saveAiConfig(input, Date.now()))
+})
+
+studyRoutes.post('/ai/test', async (ctx) => {
+  const input = await readBody(ctx, probeInSchema)
+  return ctx.json(await testAiChannel(input.channel))
+})
 
 studyRoutes.post('/ai/clean', async (ctx) => {
   const input = await readBody(ctx, cleanInSchema)

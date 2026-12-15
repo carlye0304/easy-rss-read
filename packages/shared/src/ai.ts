@@ -7,6 +7,18 @@ const WORD_MAX = 64
 const SENT_MAX = 2000
 const TEXT_MAX = 8000
 const PIDS_MAX = 400
+const URL_MAX = 512
+const KEY_MAX = 256
+const ERR_MAX = 400
+
+export const AI_CHANNEL = Object.freeze({
+  MAIN: 'main',
+  TUTOR: 'tutor',
+  SEARCH: 'search',
+  WORKER: 'worker',
+} as const)
+
+export type AiChannel = (typeof AI_CHANNEL)[keyof typeof AI_CHANNEL]
 
 export const cleanInSchema = z.strictObject({
   articleId: z.string().trim().min(1).max(ID_MAX),
@@ -78,3 +90,56 @@ export const lookupResSchema = z.object({
 })
 
 export type LookupRes = z.infer<typeof lookupResSchema>
+
+export const aiSlotSchema = z.object({
+  baseUrl: z.string(),
+  model: z.string(),
+  hasKey: z.boolean(),
+  keyHint: z.string(),
+})
+
+export type AiSlot = z.infer<typeof aiSlotSchema>
+
+export const aiConfigSchema = z.object({
+  main: aiSlotSchema,
+  tutor: aiSlotSchema,
+  search: aiSlotSchema,
+  worker: aiSlotSchema,
+})
+
+export type AiConfig = z.infer<typeof aiConfigSchema>
+
+export const slotInSchema = z.strictObject({
+  baseUrl: z.string().trim().max(URL_MAX).optional(),
+  model: z.string().trim().max(KEY_MAX).optional(),
+  apiKey: z.string().trim().max(KEY_MAX).optional(),
+  clearKey: z.boolean().optional(),
+})
+
+export type AiSlotIn = z.infer<typeof slotInSchema>
+
+export const aiPatchSchema = z.strictObject({
+  main: slotInSchema.optional(),
+  tutor: slotInSchema.optional(),
+  search: slotInSchema.optional(),
+  worker: slotInSchema.optional(),
+})
+
+export type AiConfigIn = z.infer<typeof aiPatchSchema>
+
+export const probeInSchema = z.strictObject({
+  channel: z.nativeEnum(AI_CHANNEL),
+})
+
+export type AiTestIn = z.infer<typeof probeInSchema>
+
+export const probeOutSchema = z.object({
+  ok: z.boolean(),
+  channel: z.nativeEnum(AI_CHANNEL),
+  status: z.number().int(),
+  model: z.string(),
+  ms: z.number().int().nonnegative(),
+  error: z.string().max(ERR_MAX),
+})
+
+export type AiTestOut = z.infer<typeof probeOutSchema>

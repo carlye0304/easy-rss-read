@@ -53,6 +53,8 @@ const BASE_PREFS: UserPrefs = Object.freeze({
   theme: THEME_MODE.AUTO,
   canvasStyle: CANVAS_STYLE.PAPER,
   fontSize: PREFS_BASE.FONT_SIZE,
+  readerWidth: PREFS_BASE.WIDTH_DEF,
+  phraseChunk: true,
   font: FONT_FACE.SERIF,
   boardId: null,
   hints: [],
@@ -116,6 +118,21 @@ export function setRoom(room: Room): void {
 
 export function openShelf(): void {
   go(lastRoutes.get(ROOM.SHELF) ?? ROOT_ROUTE)
+}
+
+export function openSettings(): void {
+  const cur = appStore.get().route
+  if (cur.room === ROOM.SETTINGS) {
+    return
+  }
+  appStore.set({ back: cur, panel: PANEL.NONE })
+  go({ ...ROOT_ROUTE, room: ROOM.SETTINGS })
+}
+
+export function closeSettings(): void {
+  const target = appStore.get().back ?? ROOT_ROUTE
+  appStore.set({ back: null })
+  go(target)
 }
 
 export function setSide(side: SideMode): void {

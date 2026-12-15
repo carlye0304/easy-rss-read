@@ -254,6 +254,11 @@ CREATE TABLE IF NOT EXISTS user_memory (
   topics_json TEXT NOT NULL DEFAULT '[]',
   summary TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_config (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
 );`
 
 export const SCHEMA_SQL = [

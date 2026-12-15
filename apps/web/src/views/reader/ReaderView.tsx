@@ -172,6 +172,7 @@ function ArticleBody(props: BodyProps): ReactElement {
           trans={snap.transMap[para.pid]}
           sentPin={snap.sentPin}
           bilingual={props.bilingual}
+          phraseChunk={app.prefs.phraseChunk}
           scopeSid={snap.look?.sid ?? null}
           activeWord={snap.look?.word.toLowerCase() ?? null}
           hoverSid={snap.hoverSid}

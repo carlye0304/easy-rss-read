@@ -39,8 +39,14 @@ const SHORT_CVC_MAX = 4
 const ES_STEM_RE = /(?:ss|x|z|ch|sh|o)$/
 const NO_PLURAL_RE = /(?:ss|us|is|ous)$/
 
+const SPACE_RE = /\s+/g
+const SPACE = ' '
+
 export function lemmatize(word: string): string {
   const lower = word.toLowerCase().replace(CURLY_QUOTE_RE, APOSTROPHE).replace(POSSESSIVE_RE, '')
+  if (SPACE_RE.test(lower)) {
+    return lower.replace(SPACE_RE, SPACE).trim()
+  }
   const irregular = IRREGULAR.get(lower)
   if (irregular) {
     return irregular

@@ -31,7 +31,7 @@ const SLOTS: readonly RoomSlot[] = Object.freeze([
 // 房间胶囊：唯一的黑墨滑块按槽位滑动，复习槽带到期角标；进入复习后整体收起
 export function RoomSwitcher({ room, dueCount, bump, onRoom }: RoomSwitcherProps): ReactElement {
   const index = Math.max(0, SLOTS.findIndex((slot) => slot.room === room))
-  const away = room === ROOM.REVIEW
+  const away = room === ROOM.REVIEW || room === ROOM.SETTINGS
   const badge = formatBadge(dueCount)
   return (
     <nav

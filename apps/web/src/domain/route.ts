@@ -8,11 +8,12 @@ const NODE_KEY = 'n'
 const LEGACY_READ = 'read'
 const LEGACY_MAP = 'map'
 
-// 三个独立房间：书架（首页）、研读工作台、复习圣殿
+// 四个独立房间：书架（首页）、研读工作台、复习圣殿、设置页
 export const ROOM = Object.freeze({
   SHELF: 'shelf',
   STUDIO: 'studio',
   REVIEW: 'review',
+  SETTINGS: 'settings',
 } as const)
 
 export type Room = (typeof ROOM)[keyof typeof ROOM]
@@ -64,21 +65,15 @@ export function parseRoute(path: string, search: string): Route {
     nodeId: query.get(NODE_KEY),
     view: _readView(query.get(VIEW_KEY)),
   }
-  if (head === ROOM.REVIEW) {
-    return { ...base, room: ROOM.REVIEW, boardId: query.get(BOARD_KEY) }
-  }
-  if (head === LEGACY_READ) {
-    return { ...base, room: id ? ROOM.STUDIO : ROOM.SHELF, articleId: id }
-  }
-  if (head === ROOM.STUDIO || head === LEGACY_MAP) {
-    return { ...base, room: ROOM.STUDIO, boardId: id, articleId: query.get(ART_KEY) }
-  }
-  return ROOT_ROUTE
+  return _routeForHead(head, id, query, base)
 }
 
 export function formatRoute(route: Route): string {
   if (route.room === ROOM.SHELF) {
     return SEP
+  }
+  if (route.room === ROOM.SETTINGS) {
+    return `${SEP}${ROOM.SETTINGS}`
   }
   const query = new URLSearchParams()
   if (route.room === ROOM.REVIEW) {
@@ -93,6 +88,22 @@ export function formatRoute(route: Route): string {
   const base = `${SEP}${ROOM.STUDIO}`
   const path = route.boardId ? `${base}${SEP}${encodeURIComponent(route.boardId)}` : base
   return _withQuery(path, query)
+}
+
+function _routeForHead(head: string, id: string | null, query: URLSearchParams, base: Route): Route {
+  if (head === ROOM.SETTINGS) {
+    return { ...ROOT_ROUTE, room: ROOM.SETTINGS }
+  }
+  if (head === ROOM.REVIEW) {
+    return { ...base, room: ROOM.REVIEW, boardId: query.get(BOARD_KEY) }
+  }
+  if (head === LEGACY_READ) {
+    return { ...base, room: id ? ROOM.STUDIO : ROOM.SHELF, articleId: id }
+  }
+  if (head === ROOM.STUDIO || head === LEGACY_MAP) {
+    return { ...base, room: ROOM.STUDIO, boardId: id, articleId: query.get(ART_KEY) }
+  }
+  return ROOT_ROUTE
 }
 
 function _readView(raw: string | null): SheetView {

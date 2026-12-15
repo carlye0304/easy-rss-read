@@ -1,5 +1,7 @@
 import { PARA_KIND, WORD_STATE } from '@easy-rss/shared'
 import type { CardMark, ExcerptMark, ParaKind, WordMark, WordState } from '@easy-rss/shared'
+import { matchPhrase } from '@/domain/phrases'
+import type { RawTok } from '@/domain/phrases'
 
 const WORD_RE = /[A-Za-z]{2,}(?:['-][A-Za-z0-9]+)*/g
 const CHARS_PER_LINE = 74
@@ -16,24 +18,30 @@ const CLICKABLE_KINDS: ReadonlySet<ParaKind> = new Set([
 export interface WordPiece {
   readonly text: string
   readonly lower: string | null
+  readonly phrase?: boolean
 }
 
 export function isProseKind(kind: ParaKind): boolean {
   return CLICKABLE_KINDS.has(kind)
 }
 
-// 把英文句子切成「可点单词 + 原样标点空白」序列，不破坏原始排版字符
-export function splitWords(sentence: string): WordPiece[] {
+// 把英文句子切成「预划分词组 / 可点单词 + 原样标点空白」序列，不破坏原始排版字符
+export function splitWords(sentence: string, chunkPhrases = true): WordPiece[] {
+  const toks = _scanWords(sentence)
   const out: WordPiece[] = []
   let cursor = 0
-  for (const hit of sentence.matchAll(WORD_RE)) {
-    const start = hit.index
-    const word = hit[0]
-    if (start > cursor) {
-      out.push({ text: sentence.slice(cursor, start), lower: null })
+  let i = 0
+  while (i < toks.length) {
+    const span = chunkPhrases ? matchPhrase(sentence, toks, i) : 1
+    const first = toks[i]!
+    const last = toks[i + span - 1]!
+    if (first.start > cursor) {
+      out.push({ text: sentence.slice(cursor, first.start), lower: null })
     }
-    out.push({ text: word, lower: word.toLowerCase() })
-    cursor = start + word.length
+    const text = sentence.slice(first.start, last.end)
+    out.push({ text, lower: text.toLowerCase(), phrase: span > 1 || undefined })
+    cursor = last.end
+    i += span
   }
   if (cursor < sentence.length) {
     out.push({ text: sentence.slice(cursor), lower: null })
@@ -86,4 +94,13 @@ export function findCardMark(
 export function estLines(text: string): number {
   const lines = Math.round(text.length / CHARS_PER_LINE)
   return Math.min(MAX_LINES, Math.max(MIN_LINES, lines))
+}
+
+function _scanWords(sentence: string): RawTok[] {
+  const toks: RawTok[] = []
+  for (const hit of sentence.matchAll(WORD_RE)) {
+    const raw = hit[0]
+    toks.push({ start: hit.index, end: hit.index + raw.length, raw, lower: raw.toLowerCase() })
+  }
+  return toks
 }

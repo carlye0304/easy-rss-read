@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CANVAS_STYLE, prefsSchema } from '@easy-rss/shared'
+import { CANVAS_STYLE, PREFS_BASE, prefsSchema } from '@easy-rss/shared'
 import type { UserPrefs } from '@easy-rss/shared'
 import { db } from '@/infra/db'
 
@@ -20,7 +20,12 @@ export function readPrefsRow(): UserPrefs | null {
     if (!raw.success) {
       return null
     }
-    const parsed = prefsSchema.safeParse({ canvasStyle: CANVAS_STYLE.PAPER, ...raw.data })
+    const parsed = prefsSchema.safeParse({
+      canvasStyle: CANVAS_STYLE.PAPER,
+      readerWidth: PREFS_BASE.WIDTH_DEF,
+      phraseChunk: true,
+      ...raw.data,
+    })
     return parsed.success ? parsed.data : null
   } catch {
     return null

@@ -18,6 +18,7 @@ export interface ParaBlockProps {
   readonly trans: ParaTrans | undefined
   readonly sentPin: Readonly<Record<string, string>>
   readonly bilingual: boolean
+  readonly phraseChunk?: boolean
   readonly scopeSid: string | null
   readonly activeWord: string | null
   readonly hoverSid: string | null
@@ -111,6 +112,7 @@ function SentenceList(props: ParaBlockProps): ReactElement {
             nodeId={hit?.nodeId ?? null}
             boardColor={hit?.color ?? null}
             pinned={props.sentPin[sent.sid]}
+            phraseChunk={props.phraseChunk}
             onHover={props.onHover}
             onWord={props.onWord}
             onLocate={props.onLocate}

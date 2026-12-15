@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Check, Layers, Network, Plus } from 'lucide-react'
+import { Check, Layers, Network, Plus, Settings } from 'lucide-react'
 
 export interface ActGlyphProps {
   readonly done: boolean
@@ -50,6 +50,10 @@ export function BrandMark(): ReactElement {
       <path d="M4 23q11 0 20 10 9-10 20-10M4 29q12 0 20 8 8-8 20-8M4 35q11 0 20 6 9-6 20-6" />
     </svg>
   )
+}
+
+export function GearGlyph(): ReactElement {
+  return <Settings size={BASE_SIZE} strokeWidth={STROKE} aria-hidden="true" />
 }
 
 // 路径绘制的 Aa 字形（零文本节点）

@@ -32,6 +32,7 @@ export interface SentenceSpanProps {
   readonly nodeId: string | null
   readonly boardColor: string | null
   readonly pinned: string | undefined
+  readonly phraseChunk?: boolean
   readonly onHover: (target: RailTarget | null) => void
   readonly onWord: (tap: WordTap) => void
   readonly onLocate: (nodeId: string) => void
@@ -48,7 +49,8 @@ const DIR_LEFT = 'left'
 const SPACE = ' '
 
 export function SentenceSpan(props: SentenceSpanProps): ReactElement {
-  const pieces = useMemo(() => splitWords(props.sent.text), [props.sent.text])
+  const { phraseChunk = true } = props
+  const pieces = useMemo(() => splitWords(props.sent.text, phraseChunk), [props.sent.text, phraseChunk])
   const spanRef = useRef<HTMLSpanElement | null>(null)
   const swipe = useSentSwipe({
     pid: props.pid,
@@ -56,20 +58,14 @@ export function SentenceSpan(props: SentenceSpanProps): ReactElement {
     onCard: props.onCard,
     onExcerpt: props.onExcerpt,
   })
+  const attrs = _sentFlags(props, swipe.dx)
 
   return (
     <span
       ref={spanRef}
       data-sid={props.sent.sid}
       className="sentence"
-      data-scope={props.inScope || undefined}
-      data-hover={props.hovered || props.focused || undefined}
-      data-focus={props.focused || undefined}
-      data-pulse={props.pulsing || undefined}
-      data-sweep={props.sweeping || undefined}
-      data-card={props.inCard || undefined}
-      data-excerpt={Boolean(props.boardColor) || undefined}
-      data-swiping={swipe.dx !== 0 || undefined}
+      {...attrs}
       style={_sentStyle(props.boardColor, swipe.dx)}
       onMouseEnter={() => { _emitHover(spanRef.current, props) }}
       onClick={(ev) => { _onSpanTap(ev, props, swipe.swipedRef) }}
@@ -81,6 +77,19 @@ export function SentenceSpan(props: SentenceSpanProps): ReactElement {
       <SentInner props={props} pieces={pieces} dx={swipe.dx} swipedRef={swipe.swipedRef} />
     </span>
   )
+}
+
+function _sentFlags(props: SentenceSpanProps, dx: number): Record<string, true | undefined> {
+  return {
+    'data-scope': props.inScope || undefined,
+    'data-hover': props.hovered || props.focused || undefined,
+    'data-focus': props.focused || undefined,
+    'data-pulse': props.pulsing || undefined,
+    'data-sweep': props.sweeping || undefined,
+    'data-card': props.inCard || undefined,
+    'data-excerpt': Boolean(props.boardColor) || undefined,
+    'data-swiping': dx !== 0 || undefined,
+  }
 }
 
 function SentInner({
@@ -104,6 +113,7 @@ function SentInner({
           key={idx}
           text={piece.text}
           lower={piece.lower}
+          phrase={Boolean(piece.phrase)}
           marks={props.marks}
           active={props.inScope && piece.lower === props.activeWord}
           onTap={(ev, raw, marked) => {
@@ -136,13 +146,14 @@ function SentInner({
 interface PieceProps {
   readonly text: string
   readonly lower: string | null
+  readonly phrase: boolean
   readonly marks: ReadonlyMap<string, WordMark>
   readonly active: boolean
   readonly onTap: (ev: MouseEvent<HTMLSpanElement>, word: string, marked: boolean) => void
   readonly onDbl: (ev: MouseEvent<HTMLSpanElement>, word: string) => void
 }
 
-function PieceNode({ text, lower, marks, active, onTap, onDbl }: PieceProps): ReactElement {
+function PieceNode({ text, lower, phrase, marks, active, onTap, onDbl }: PieceProps): ReactElement {
   if (!lower) {
     return <>{text}</>
   }
@@ -151,6 +162,7 @@ function PieceNode({ text, lower, marks, active, onTap, onDbl }: PieceProps): Re
     <span
       className="word"
       data-word={lower}
+      data-phrase={phrase || undefined}
       data-state={state || undefined}
       data-active={active || undefined}
       onClick={(ev) => { onTap(ev, text, Boolean(state) || active) }}

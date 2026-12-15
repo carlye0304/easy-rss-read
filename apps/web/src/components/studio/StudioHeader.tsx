@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
-import { Check, ChevronDown, Files, Languages, Orbit, PanelLeft, PanelRight, Plus, Sparkles, Star } from 'lucide-react'
+import { Check, ChevronDown, Files, Languages, Orbit, PanelLeft, PanelRight, Plus, Settings, Sparkles, Star } from 'lucide-react'
 import type { Board, BoardArt } from '@easy-rss/shared'
 import { TypeGlyph } from '@/components/chrome/Glyphs'
 import { IconBtn } from '@/components/chrome/IconBtn'
@@ -35,6 +35,7 @@ export interface StudioHeaderProps {
   readonly onTrans: () => void
   readonly onStar: () => void
   readonly onType: () => void
+  readonly onSettings: () => void
 }
 
 const STROKE = 1.75
@@ -44,10 +45,25 @@ const PROP_C = '--c'
 const FILL_CUR = 'currentColor'
 const FILL_NONE = 'none'
 const GLEAM_CLS = 'gleam'
+const KEY_ESC = 'Escape'
+const EVT_KEYDOWN = 'keydown'
 
 export function StudioHeader(props: StudioHeaderProps): ReactElement {
   const [setsOpen, setSetsOpen] = useState(false)
   const [docsOpen, setDocsOpen] = useState(false)
+  useEffect(() => {
+    if (!setsOpen && !docsOpen) {
+      return undefined
+    }
+    const onKey = (ev: KeyboardEvent): void => {
+      if (ev.key === KEY_ESC) {
+        setSetsOpen(false)
+        setDocsOpen(false)
+      }
+    }
+    window.addEventListener(EVT_KEYDOWN, onKey)
+    return () => { window.removeEventListener(EVT_KEYDOWN, onKey) }
+  }, [setsOpen, docsOpen])
   return (
     <header className="topline studio-top">
       <div className="studio-brand">
@@ -96,23 +112,16 @@ function BrandBar({
       <button
         type="button"
         className="set-name"
-        aria-label="Back to library"
-        title="Back to library"
-        onClick={props.onShelf}
+        aria-label="Switch study set"
+        aria-pressed={setsOpen}
+        onClick={onToggleSets}
       >
         <i className="mini-book" style={_bookStyle(color)} aria-hidden="true">
           <i className="mini-ribbon" />
         </i>
         <span data-content="board">{props.board?.name ?? ''}</span>
+        <ChevronDown size={14} strokeWidth={STROKE} className="set-chev" aria-hidden="true" />
       </button>
-      <IconBtn
-        label="Switch study set"
-        pressed={setsOpen}
-        className="set-pick-btn"
-        onPress={onToggleSets}
-      >
-        <ChevronDown size={15} strokeWidth={STROKE} />
-      </IconBtn>
       <button
         type="button"
         className="doc-pill"
@@ -177,6 +186,9 @@ function StudioTools(props: StudioHeaderProps): ReactElement {
       {props.activeArtId ? <ArtTools {...props} /> : null}
       <IconBtn label="Appearance" pressed={props.typeOpen} onPress={props.onType}>
         <TypeGlyph />
+      </IconBtn>
+      <IconBtn label="Settings" onPress={props.onSettings}>
+        <Settings size={17} strokeWidth={STROKE} />
       </IconBtn>
       <IconBtn label="Mind map" keycap="\" pressed={props.mapOpen} onPress={props.onToggleMap}>
         {props.mapSide === MAP_SIDE.LEFT ? (
