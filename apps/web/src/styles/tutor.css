@@ -346,21 +346,7 @@
   flex: none;
 }
 
-/* 3. 正文极轻重点提示 + 2px 暖琥珀边批 + 文末单键接力 */
-.art-guide {
-  margin: 0 0 24px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-}
-
-.art-guide-tag {
-  font: 600 12px/1 var(--sans);
-  color: var(--accent);
-  margin-right: 2px;
-}
-
+/* 3. 对话卡片跳转芯片 + 段落跳定位轻高亮 + 文末单键接力 */
 .art-guide-chip {
   display: inline-flex;
   align-items: center;
@@ -379,20 +365,6 @@
 .art-guide-chip:hover {
   color: var(--ink-1);
   border-bottom-color: var(--accent);
-}
-
-.para-group[data-key] {
-  position: relative;
-  padding-left: 16px;
-  margin-left: -16px;
-  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.para-margin-tag {
-  display: block;
-  margin: 0 0 4px;
-  font: 500 11.5px/1.2 var(--sans);
-  color: var(--accent);
 }
 
 .para-group[data-focus] {
@@ -418,18 +390,22 @@
 .art-relay-go {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 20px;
-  border-radius: var(--round);
-  background: var(--ink-1);
-  color: var(--surface);
-  font: 500 14px var(--sans);
+  justify-content: center;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  border: var(--line);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  transition: transform var(--t1), border-color var(--t1), color var(--t1);
 }
 
 .art-relay-go:hover:not(:disabled) {
-  opacity: .9;
-  color: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
 }
 
 /* 4. 底部极简浮窗单行胶囊（收起态靠右下留白零遮挡 <-> 呼出态居中单行毛玻璃输入胶囊） */
@@ -476,6 +452,11 @@
   color: var(--ink-1);
   transform: translateY(-2px) scale(1.04);
   border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+[data-tone="dark"] .cmd-orb,
+[data-tone="dark"] .cmd-pill {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 
 .cmd-orb[data-branch]::after {

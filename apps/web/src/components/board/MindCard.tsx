@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import type {
   CSSProperties,
   MouseEvent,
@@ -41,8 +41,6 @@ export interface NodeActions {
 export interface MindCardProps {
   readonly spot: NodeSpot
   readonly state: NodeVisual
-  readonly liveBox?: NodeBox | null
-  readonly resizing?: boolean
   readonly actions: NodeActions
 }
 
@@ -59,12 +57,12 @@ const CORNERS: readonly ResizeDir[] = Object.freeze([
   RESIZE_DIR.SE,
 ])
 
-export function MindCard({ spot, state, liveBox, resizing, actions }: MindCardProps): ReactElement {
+export const MindCard = memo(function MindCardInner({ spot, state, actions }: MindCardProps): ReactElement {
   const { node } = spot
   const boxRef = useRef<HTMLDivElement | null>(null)
   const info = cardView(node)
   useCardHeight(boxRef, node.id, _skipMeasure(spot, state), actions.onHeight)
-  const box: NodeBox = liveBox ?? { x: spot.x, y: spot.y, w: spot.w, h: spot.h }
+  const box: NodeBox = { x: spot.x, y: spot.y, w: spot.w, h: spot.h }
   const handles = _showHandles(spot, state, actions)
 
   return (
@@ -95,11 +93,11 @@ export function MindCard({ spot, state, liveBox, resizing, actions }: MindCardPr
       <CardInner spot={spot} node={node} editing={state.editing} actions={actions} />
       <MountBadges chosen={state.ticked} />
       {handles && actions.onResizeDown ? (
-        <ResizeHandles nodeId={node.id} box={box} resizing={Boolean(resizing)} onDown={actions.onResizeDown} onReset={actions.onResetSize} />
+        <ResizeHandles nodeId={node.id} onDown={actions.onResizeDown} onReset={actions.onResetSize} />
       ) : null}
     </div>
   )
-}
+})
 
 function _skipMeasure(spot: NodeSpot, state: NodeVisual): boolean {
   return spot.frameHead || state.editing || spot.node.h !== null
@@ -119,14 +117,10 @@ function DiamondBg(): ReactElement {
 
 function ResizeHandles({
   nodeId,
-  box,
-  resizing,
   onDown,
   onReset,
 }: {
   readonly nodeId: string
-  readonly box: NodeBox
-  readonly resizing: boolean
   readonly onDown: (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
   readonly onReset?: (id: string) => void
 }): ReactElement {
@@ -146,11 +140,6 @@ function ResizeHandles({
           }}
         />
       ))}
-      {resizing ? (
-        <span className="node-size-tag" aria-hidden="true">
-          {`${String(Math.round(box.w))} × ${String(Math.round(box.h))}`}
-        </span>
-      ) : null}
     </>
   )
 }

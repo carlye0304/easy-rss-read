@@ -215,6 +215,57 @@
   color: var(--accent);
 }
 
+.set-theme-row {
+  align-items: flex-start;
+}
+
+.set-theme-row .set-lbl {
+  padding-top: 7px;
+}
+
+.set-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.set-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 9px;
+  border: var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12.5px/1 var(--sans);
+  transition: background-color var(--t1), border-color var(--t1), color var(--t1);
+}
+
+.set-theme-chip .swatch {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.set-theme-chip:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.set-theme-chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink-1);
+}
+
+.set-theme-name {
+  white-space: nowrap;
+}
+
 .set-switch {
   width: 42px;
   min-width: 42px;

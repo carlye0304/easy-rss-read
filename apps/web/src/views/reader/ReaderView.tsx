@@ -9,7 +9,7 @@ import { useApp } from '@/store/app-store'
 import { revealNode, useBoard } from '@/store/board-store'
 import { activeParas, toggleSentPin, useReader } from '@/store/reader-store'
 import { closeLook, lookupAt, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
-import { ReaderGuideEnd, ReaderGuideTop, useArtFocus } from '@/views/reader/ReaderGuide'
+import { ReaderGuideEnd, ReaderGuideTop } from '@/views/reader/ReaderGuide'
 import { ArticleInkHost, ReaderOverlays } from '@/views/reader/ReaderOverlays'
 import { useRailHover } from '@/views/reader/useRailHover'
 import { trackScroll, useReaderPos } from '@/views/reader/useReaderScroll'
@@ -153,7 +153,6 @@ function ArticleBody(props: BodyProps): ReactElement {
   const marks = useMemo(() => indexMarks(props.detail.words), [props.detail.words])
   const paras = activeParas(props.detail)
   const focusPid = !app.route.sid ? app.route.pid : null
-  const focusMap = useArtFocus(props.detail.id)
   const colRef = useRef<HTMLElement | null>(null)
 
   return (
@@ -180,7 +179,6 @@ function ArticleBody(props: BodyProps): ReactElement {
           pulseSid={snap.pulseSid}
           sweepSid={snap.sweepSid}
           focusPara={focusPid === para.pid}
-          focusTag={focusMap.get(para.pid)}
           onHover={props.onHover}
           onWord={_openWord}
           onLocate={props.onLocate}

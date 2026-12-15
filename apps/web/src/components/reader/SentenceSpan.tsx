@@ -41,8 +41,9 @@ export interface SentenceSpanProps {
   readonly onExcerpt: (pid: string, sid: string) => void
 }
 
-const RAIL_GAP = 38
+const RAIL_GAP = 50
 const RAIL_MIN_X = 4
+const COL_SEL = '.article-col'
 const PROP_HL = '--hl'
 const DIR_RIGHT = 'right'
 const DIR_LEFT = 'left'
@@ -239,12 +240,14 @@ function _emitHover(el: HTMLSpanElement | null, props: SentenceSpanProps): void 
   if (!rect) {
     return
   }
+  const col = el?.closest(COL_SEL)?.getBoundingClientRect()
+  const anchorX = col ? col.left : rect.left
   props.onHover({
     pid: props.pid,
     sid: props.sent.sid,
     text: props.sent.text,
     top: rect.top,
-    left: Math.max(RAIL_MIN_X, rect.left - RAIL_GAP),
+    left: Math.max(RAIL_MIN_X, anchorX - RAIL_GAP),
   })
 }
 

@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactElement, RefObject } from 'react'
 import { BatchBar } from '@/components/board/BatchBar'
 import { DragOverlay } from '@/components/board/DragOverlay'
 import { MapStage } from '@/components/board/MapStage'
@@ -7,6 +6,7 @@ import { InlineEditor } from '@/components/board/NodeParts'
 import { OutlineList } from '@/components/board/OutlineList'
 import { SheetTools } from '@/components/board/SheetTools'
 import { SHEET_VIEW } from '@/domain/route'
+import { useApp } from '@/store/app-store'
 import { BoardInkHost, CanvasDockHost } from '@/views/board/free/InkHost'
 import { useBoardPanel } from '@/views/board/useBoardPanel'
 import type { PanelModel } from '@/views/board/useBoardPanel'
@@ -19,21 +19,15 @@ export interface BoardPanelProps {
 const DEFAULT_TITLE = 'Tree'
 const FIT_MS = 200
 const EDGE_PX = 72
+const ATTR_TOP = 'edgeTop'
+const ATTR_BOT = 'edgeBot'
+const FLAG_ON = '1'
 
 export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
+  const { focusMode } = useApp()
   const model = useBoardPanel()
   const { data, drag } = model
-  const [edgeTop, setEdgeTop] = useState(false)
-  const [edgeBot, setEdgeBot] = useState(false)
-
-  const onMove = (ev: ReactPointerEvent<HTMLDivElement>): void => {
-    const rect = ev.currentTarget.getBoundingClientRect()
-    const relY = ev.clientY - rect.top
-    const nearTop = relY <= EDGE_PX
-    const nearBot = rect.height - relY <= EDGE_PX
-    if (nearTop !== edgeTop) { setEdgeTop(nearTop) }
-    if (nearBot !== edgeBot) { setEdgeBot(nearBot) }
-  }
+  const edge = _edgeHandlers(focusMode, data.sheetRef)
 
   return (
     <div
@@ -41,15 +35,10 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
       className="board-sheet"
       data-style={data.canvasStyle}
       data-compact={compact || undefined}
-      data-edge-top={edgeTop || undefined}
-      data-edge-bot={edgeBot || undefined}
       aria-label={data.title || DEFAULT_TITLE}
       onKeyDown={model.onSheetKey}
-      onPointerMove={onMove}
-      onPointerLeave={() => {
-        setEdgeTop(false)
-        setEdgeBot(false)
-      }}
+      onPointerMove={edge.onMove}
+      onPointerLeave={edge.onLeave}
     >
       <SheetTools
         view={data.viewMode}
@@ -69,6 +58,42 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
       <DragOverlay ghost={drag.ghost} insertBar={drag.insertBar} />
     </div>
   )
+}
+
+interface EdgeOps {
+  readonly onMove?: (ev: ReactPointerEvent<HTMLDivElement>) => void
+  readonly onLeave?: () => void
+}
+
+function _edgeHandlers(focusMode: boolean, sheetRef: RefObject<HTMLDivElement | null>): EdgeOps {
+  if (!focusMode) {
+    return {}
+  }
+  return {
+    onMove: (ev) => {
+      const el = sheetRef.current
+      if (!el) {
+        return
+      }
+      _syncFlag(el, ATTR_TOP, ev.clientY <= EDGE_PX)
+      _syncFlag(el, ATTR_BOT, window.innerHeight - ev.clientY <= EDGE_PX)
+    },
+    onLeave: () => {
+      const el = sheetRef.current
+      if (el) {
+        delete el.dataset[ATTR_TOP]
+        delete el.dataset[ATTR_BOT]
+      }
+    },
+  }
+}
+
+function _syncFlag(el: HTMLDivElement, key: string, on: boolean): void {
+  if (on && !el.dataset[key]) {
+    el.dataset[key] = FLAG_ON
+  } else if (!on && el.dataset[key]) {
+    delete el.dataset[key]
+  }
 }
 
 function TopicModal({ model }: { readonly model: PanelModel }): ReactElement | null {
@@ -104,33 +129,45 @@ function PanelStage({ model, compact }: { readonly model: PanelModel; readonly c
       />
     )
   }
+  return <MapView model={model} />
+}
+
+function MapView({ model }: { readonly model: PanelModel }): ReactElement {
+  const { data, drag } = model
   const boardId = data.snap.view?.board.id ?? data.snap.board?.id ?? ''
   return (
     <MapStage
       title={data.title}
       canvasRef={data.canvasRef}
       worldRef={data.worldRef}
+      liveInkRef={model.liveInkRef}
+      liveRefs={model.liveRefs}
+      shapeActive={model.shapeActive}
       layout={data.layout}
       relEdges={data.relEdges}
-      guides={model.guides}
-      liveBox={model.liveBox}
       wire={drag.wire}
       marquee={drag.marquee}
       viewport={data.flip.viewport}
       panAnimMs={data.flip.panMs}
       panning={drag.panning}
-      dock={<CanvasDockHost boardId={boardId} onAddShape={model.onAddShape} />}
-      inkLayer={<BoardInkHost boardId={boardId} canvasRef={data.canvasRef} viewport={data.flip.viewport} />}
+      dock={<CanvasDockHost boardId={boardId} />}
+      inkLayer={(
+        <BoardInkHost
+          boardId={boardId}
+          canvasRef={data.canvasRef}
+          liveInkRef={model.liveInkRef}
+          getVp={data.flip.getVp}
+        />
+      )}
       visualOf={model.visualOf}
       actions={model.cardActions}
-      onCanvasDown={drag.onCanvasDown}
+      onCanvasDown={model.onCanvasDown}
       onCanvasClick={drag.onCanvasClick}
       onWheel={drag.onWheel}
       onZoomStep={data.flip.zoomStep}
       onFit={() => data.flip.fitNow(FIT_MS)}
       onDropRel={model.onDropRel}
       onEditRel={model.onEditRel}
-      onNewTopic={model.onNewRoot}
     />
   )
 }

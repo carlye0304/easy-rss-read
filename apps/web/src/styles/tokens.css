@@ -160,7 +160,107 @@
   --select: #61C5B6;
   --shade: 0, 0, 0;
   --wash: 36%;
-  --grain: .065;
+  --grain: .022;
+}
+
+/* 石墨冷灰（Linear / GitHub Dark Dimmed 风格：中性低疲劳灰） */
+[data-theme="slate"] {
+  color-scheme: dark;
+  --bg: #14171D;
+  --surface: #1B1F27;
+  --surface-2: #242A35;
+  --desk: #101318;
+  --ink-1: #E6EAF0;
+  --ink-2: #98A3B3;
+  --ink-3: #6C788B;
+  --ink-trans: #8E9BAE;
+  --accent: #7AA2F7;
+  --hairline: rgba(230, 234, 240, .10);
+  --rule-index: #7AA2F7;
+  --anth: #E0936E;
+  --open: #56C5B2;
+  --google: #7AA2F7;
+  --quanta: #BB9AF7;
+  --works: #E0AF68;
+  --select: #7AA2F7;
+  --shade: 0, 0, 0;
+  --wash: 34%;
+  --grain: 0;
+}
+
+/* 午夜深蓝（Tokyo Night / Reeder Midnight 风格：沉静深海蓝） */
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg: #0E1524;
+  --surface: #141E30;
+  --surface-2: #1D2B44;
+  --desk: #0A101C;
+  --ink-1: #E2E9F5;
+  --ink-2: #8FA1BF;
+  --ink-3: #617494;
+  --ink-trans: #8396B5;
+  --accent: #5CCFE6;
+  --hairline: rgba(226, 233, 245, .10);
+  --rule-index: #5CCFE6;
+  --anth: #F0986E;
+  --open: #5CCFE6;
+  --google: #82AAFF;
+  --quanta: #C792EA;
+  --works: #FFCB6B;
+  --select: #5CCFE6;
+  --shade: 0, 0, 0;
+  --wash: 34%;
+  --grain: 0;
+}
+
+/* 曜石纯黑（OLED / Apple Books Lights Out 风格：极净纯黑） */
+[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0C0C0E;
+  --surface-2: #17171B;
+  --desk: #000000;
+  --ink-1: #ECECF0;
+  --ink-2: #9A9AA6;
+  --ink-3: #6C6C78;
+  --ink-trans: #9494A3;
+  --accent: #5E9EFF;
+  --hairline: rgba(236, 236, 240, .12);
+  --rule-index: #5E9EFF;
+  --anth: #FF9466;
+  --open: #50D2C2;
+  --google: #5E9EFF;
+  --quanta: #C89CFF;
+  --works: #F5C36A;
+  --select: #5E9EFF;
+  --shade: 0, 0, 0;
+  --wash: 36%;
+  --grain: 0;
+}
+
+/* 苔原墨绿（Everforest Dark 风格：护眼松林深绿） */
+[data-theme="forest"] {
+  color-scheme: dark;
+  --bg: #131B18;
+  --surface: #1A2521;
+  --surface-2: #24332D;
+  --desk: #0E1512;
+  --ink-1: #E3EDE7;
+  --ink-2: #93A89D;
+  --ink-3: #667D72;
+  --ink-trans: #889F94;
+  --accent: #7CC7A4;
+  --hairline: rgba(227, 237, 231, .10);
+  --rule-index: #7CC7A4;
+  --anth: #E69875;
+  --open: #7CC7A4;
+  --google: #7FBBB3;
+  --quanta: #D699B6;
+  --works: #DBBC7F;
+  --select: #7CC7A4;
+  --shade: 0, 0, 0;
+  --wash: 34%;
+  --grain: 0;
 }
 
 /* 派生阴影与混色：放在 html 上，与 data-theme 同元素解析 */

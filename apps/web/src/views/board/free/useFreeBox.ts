@@ -1,24 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
+import type { NodeShape } from '@easy-rss/shared'
+import { hideLiveBox, paintGuides, showLiveBox } from '@/components/board/live/LiveOverlay'
+import type { LiveRefs } from '@/components/board/live/LiveOverlay'
 import type { NodeBox } from '@/domain/board'
 import { RESIZE_DIR, snapMove, snapResize } from '@/domain/tree/guides'
-import type { GuideLine, LiveBox, ResizeDir } from '@/domain/tree/guides'
+import type { ResizeDir } from '@/domain/tree/guides'
 import type { NodeSpot } from '@/domain/tree/layout'
 import type { Viewport } from '@/domain/tree/viewport'
 
-export type { LiveBox }
-
 export interface FreeBoxIn {
   readonly spots: ReadonlyMap<string, NodeSpot>
-  readonly viewport: Viewport
+  readonly getVp: () => Viewport
+  readonly worldRef: RefObject<HTMLDivElement | null>
+  readonly liveRefs: LiveRefs
   readonly onPlace: (nodeId: string, x: number, y: number) => void
   readonly onResize: (nodeId: string, box: NodeBox) => void
   readonly onResetSize: (nodeId: string) => void
 }
 
 export interface FreeBoxOut {
-  readonly liveBox: LiveBox | null
-  readonly guides: readonly GuideLine[]
   readonly onResizeDown: (nodeId: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
   readonly onResetSize: (nodeId: string) => void
   readonly startFreeDrag: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
@@ -34,27 +35,34 @@ type OpKind = (typeof OP_KIND)[keyof typeof OP_KIND]
 interface ActiveOp {
   readonly mode: OpKind
   readonly id: string
+  readonly shape: NodeShape
   readonly dir: ResizeDir
   readonly pointerId: number
   readonly startX: number
   readonly startY: number
   readonly origin: NodeBox
   readonly others: readonly NodeBox[]
+  readonly nodeEl: HTMLElement | null
+  lastX: number
+  lastY: number
+  altKey: boolean
   lastBox: NodeBox
   moved: boolean
+  rafId: number
 }
 
 const EV_MOVE = 'pointermove'
 const EV_UP = 'pointerup'
 const EV_CANCEL = 'pointercancel'
-const MIN_W = 84
+const MIN_W = 44
 const MIN_H = 44
+const MAX_SZ = 2400
 const MIN_DRAG = 4
+const ATTR_MOVING = 'moving'
+const FLAG_ON = '1'
 
-// 处理自由画布节点的 4 角缩放与自由坐标拖拽，实时计算 draw.io 式淡蓝对齐标线
+// 60-120fps 零 React 重渲染自由拖拽与四角缩放：手势期间只改 DOM transform + LiveOverlay，松手一次性提交
 export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
-  const [liveBox, setLiveBox] = useState<LiveBox | null>(null)
-  const [guides, setGuides] = useState<readonly GuideLine[]>([])
   const opRef = useRef<ActiveOp | null>(null)
   const inRef = useRef(input)
   inRef.current = input
@@ -62,19 +70,19 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
   const onResizeDown = useCallback(
     (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>): void => {
       ev.stopPropagation()
-      const op = _beginOp(inRef.current.spots, id, OP_KIND.RESIZE, dir, ev)
+      const op = _beginOp(inRef.current, id, OP_KIND.RESIZE, dir, ev)
       if (!op) {
         return
       }
       opRef.current = op
-      setLiveBox({ id, box: op.origin, resizing: true })
+      showLiveBox(inRef.current.liveRefs, op.origin, op.shape)
     },
     [],
   )
 
   const startFreeDrag = useCallback(
     (id: string, ev: ReactPointerEvent<HTMLElement>): void => {
-      const op = _beginOp(inRef.current.spots, id, OP_KIND.MOVE, RESIZE_DIR.SE, ev)
+      const op = _beginOp(inRef.current, id, OP_KIND.MOVE, RESIZE_DIR.SE, ev)
       if (op) {
         opRef.current = op
       }
@@ -82,11 +90,9 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
     [],
   )
 
-  _useBoxEvents(opRef, inRef, setLiveBox, setGuides)
+  _useBoxEvents(opRef, inRef)
 
   return {
-    liveBox,
-    guides,
     onResizeDown,
     onResetSize: input.onResetSize,
     startFreeDrag,
@@ -94,40 +100,45 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
 }
 
 function _beginOp(
-  spots: ReadonlyMap<string, NodeSpot>,
+  input: FreeBoxIn,
   id: string,
   mode: OpKind,
   dir: ResizeDir,
   ev: ReactPointerEvent<HTMLElement>,
 ): ActiveOp | null {
-  const spot = spots.get(id)
+  const spot = input.spots.get(id)
   if (!spot) {
     return null
   }
   const origin: NodeBox = { x: spot.x, y: spot.y, w: spot.w, h: spot.h }
+  const nodeEl = input.worldRef.current?.querySelector<HTMLElement>(`[data-node-id="${id}"]`) ?? null
   return {
     mode,
     id,
+    shape: spot.node.shape,
     dir,
     pointerId: ev.pointerId,
     startX: ev.clientX,
     startY: ev.clientY,
     origin,
-    others: _otherBoxes(spots, id),
+    others: _otherBoxes(input.spots, id),
+    nodeEl,
+    lastX: ev.clientX,
+    lastY: ev.clientY,
+    altKey: ev.altKey,
     lastBox: origin,
     moved: false,
+    rafId: 0,
   }
 }
 
 function _useBoxEvents(
   opRef: { current: ActiveOp | null },
   inRef: { readonly current: FreeBoxIn },
-  setLiveBox: (next: LiveBox | null) => void,
-  setGuides: (next: readonly GuideLine[]) => void,
 ): void {
   useEffect(() => {
-    const onMove = (ev: PointerEvent): void => _stepOp(opRef.current, inRef.current, ev, setLiveBox, setGuides)
-    const onUp = (ev: PointerEvent): void => _endOp(opRef, inRef.current, ev, setLiveBox, setGuides)
+    const onMove = (ev: PointerEvent): void => _queueStep(opRef.current, inRef.current, ev)
+    const onUp = (ev: PointerEvent): void => _endOp(opRef, inRef.current, ev)
     window.addEventListener(EV_MOVE, onMove, { passive: false })
     window.addEventListener(EV_UP, onUp)
     window.addEventListener(EV_CANCEL, onUp)
@@ -136,50 +147,69 @@ function _useBoxEvents(
       window.removeEventListener(EV_UP, onUp)
       window.removeEventListener(EV_CANCEL, onUp)
     }
-  }, [opRef, inRef, setLiveBox, setGuides])
+  }, [opRef, inRef])
 }
 
-function _stepOp(
-  op: ActiveOp | null,
-  input: FreeBoxIn,
-  ev: PointerEvent,
-  setLiveBox: (next: LiveBox | null) => void,
-  setGuides: (next: readonly GuideLine[]) => void,
-): void {
+function _queueStep(op: ActiveOp | null, input: FreeBoxIn, ev: PointerEvent): void {
   if (!op || op.pointerId !== ev.pointerId) {
     return
   }
+  op.lastX = ev.clientX
+  op.lastY = ev.clientY
+  op.altKey = ev.altKey
   if (!op.moved && Math.hypot(ev.clientX - op.startX, ev.clientY - op.startY) < MIN_DRAG) {
     return
   }
   op.moved = true
   ev.preventDefault()
-  const scale = input.viewport.scale || 1
-  const dx = (ev.clientX - op.startX) / scale
-  const dy = (ev.clientY - op.startY) / scale
-  const raw = op.mode === OP_KIND.MOVE ? _moveBox(op.origin, dx, dy) : _resizeBox(op.origin, op.dir, dx, dy)
-  const snapped = op.mode === OP_KIND.MOVE
-    ? snapMove(raw, op.others, scale, ev.altKey)
-    : snapResize(raw, op.dir, op.others, scale, ev.altKey)
-  op.lastBox = snapped.box
-  setLiveBox({ id: op.id, box: snapped.box, resizing: op.mode === OP_KIND.RESIZE })
-  setGuides(snapped.guides)
+  if (op.rafId) {
+    return
+  }
+  op.rafId = requestAnimationFrame(() => {
+    op.rafId = 0
+    _applyStep(op, input)
+  })
 }
 
-function _endOp(
-  opRef: { current: ActiveOp | null },
-  input: FreeBoxIn,
-  ev: PointerEvent,
-  setLiveBox: (next: LiveBox | null) => void,
-  setGuides: (next: readonly GuideLine[]) => void,
-): void {
+function _applyStep(op: ActiveOp, input: FreeBoxIn): void {
+  const scale = input.getVp().scale || 1
+  const dx = (op.lastX - op.startX) / scale
+  const dy = (op.lastY - op.startY) / scale
+  const raw = op.mode === OP_KIND.MOVE ? _moveBox(op.origin, dx, dy) : _resizeBox(op.origin, op.dir, dx, dy)
+  const snapped = op.mode === OP_KIND.MOVE
+    ? snapMove(raw, op.others, scale, op.altKey)
+    : snapResize(raw, op.dir, op.others, scale, op.altKey)
+  op.lastBox = snapped.box
+  if (op.mode === OP_KIND.MOVE && op.nodeEl) {
+    const tx = snapped.box.x - op.origin.x
+    const ty = snapped.box.y - op.origin.y
+    op.nodeEl.dataset[ATTR_MOVING] = FLAG_ON
+    op.nodeEl.style.transform = `translate3d(${String(tx)}px, ${String(ty)}px, 0)`
+  } else {
+    showLiveBox(input.liveRefs, snapped.box, op.shape)
+  }
+  paintGuides(input.liveRefs, snapped.guides)
+}
+
+function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: PointerEvent): void {
   const op = opRef.current
   if (!op || op.pointerId !== ev.pointerId) {
     return
   }
+  if (op.rafId) {
+    cancelAnimationFrame(op.rafId)
+    op.rafId = 0
+    if (op.moved) {
+      _applyStep(op, input)
+    }
+  }
   opRef.current = null
-  setLiveBox(null)
-  setGuides([])
+  if (op.nodeEl) {
+    delete op.nodeEl.dataset[ATTR_MOVING]
+    op.nodeEl.style.transform = ''
+  }
+  hideLiveBox(input.liveRefs)
+  paintGuides(input.liveRefs, [])
   if (!op.moved) {
     return
   }
@@ -207,18 +237,22 @@ function _moveBox(origin: NodeBox, dx: number, dy: number): NodeBox {
 function _resizeBox(origin: NodeBox, dir: ResizeDir, dx: number, dy: number): NodeBox {
   let { x, y, w, h } = origin
   if (dir === RESIZE_DIR.NW || dir === RESIZE_DIR.SW) {
-    const nextW = Math.max(MIN_W, origin.w - dx)
+    const nextW = _clamp(origin.w - dx, MIN_W, MAX_SZ)
     x = origin.x + (origin.w - nextW)
     w = nextW
   } else {
-    w = Math.max(MIN_W, origin.w + dx)
+    w = _clamp(origin.w + dx, MIN_W, MAX_SZ)
   }
   if (dir === RESIZE_DIR.NW || dir === RESIZE_DIR.NE) {
-    const nextH = Math.max(MIN_H, origin.h - dy)
+    const nextH = _clamp(origin.h - dy, MIN_H, MAX_SZ)
     y = origin.y + (origin.h - nextH)
     h = nextH
   } else {
-    h = Math.max(MIN_H, origin.h + dy)
+    h = _clamp(origin.h + dy, MIN_H, MAX_SZ)
   }
   return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }
+}
+
+function _clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val))
 }

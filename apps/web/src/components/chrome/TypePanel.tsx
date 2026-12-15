@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Grid3X3, Settings, Sparkles } from 'lucide-react'
 import { CANVAS_STYLE, FONT_FACE, PREFS_BASE } from '@easy-rss/shared'
 import type { CanvasStyle, FontFace, ThemeMode } from '@easy-rss/shared'
-import { THEME_LABEL, THEME_LIST } from '@/domain/theme'
+import { THEME_LABEL, THEME_LIST, THEME_SHORT } from '@/domain/theme'
 
 export interface TypePanelProps {
   readonly fontSize: number
@@ -134,6 +134,7 @@ function ThemeRow({
           key={item}
           type="button"
           aria-label={THEME_LABEL[item]}
+          title={THEME_SHORT[item]}
           aria-pressed={theme === item}
           className="swatch-btn"
           onClick={() => { onTheme(item) }}

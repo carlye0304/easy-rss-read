@@ -5,7 +5,7 @@ import type {
   ReactElement,
   RefObject,
 } from 'react'
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { Anchor } from '@easy-rss/shared'
 import { FrameBoxIcon, GripDotsIcon } from '@/components/board/BoardGlyphs'
 import {
@@ -28,7 +28,6 @@ export interface OutlineActions {
   readonly onStartEdit: (nodeId: string) => void
   readonly onSaveEdit: (nodeId: string, vals: EditValues) => void
   readonly onStopEdit: () => void
-  readonly onNewTopic: () => void
 }
 
 export interface OutlineListProps {
@@ -67,7 +66,6 @@ const MIN_MAX_INDENT = 20
 const DEF_MAX_INDENT = 240
 const ICON_SM = 16
 const GRIP_SIZE = 20
-const EMPTY_ICON = 24
 const PX = 'px'
 
 export function OutlineList(props: OutlineListProps): ReactElement {
@@ -98,13 +96,6 @@ export function OutlineList(props: OutlineListProps): ReactElement {
           />
         ))}
       </div>
-      {props.rows.length === 0 ? (
-        <div className="board-empty">
-          <button type="button" aria-label="New topic" onClick={props.actions.onNewTopic}>
-            <Plus size={EMPTY_ICON} />
-          </button>
-        </div>
-      ) : null}
     </div>
   )
 }

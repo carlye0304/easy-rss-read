@@ -1,24 +1,13 @@
-import { NODE_KIND, NODE_SHAPE } from '@easy-rss/shared'
-import type { NodeEdit, NodeShape } from '@easy-rss/shared'
+import { NODE_KIND } from '@easy-rss/shared'
+import type { MapNode, NodeEdit, NodeShape } from '@easy-rss/shared'
 import * as api from '@/api/boards'
 import type { NodeBox } from '@/domain/board'
 import * as store from '@/store/board-store'
 
-const HALF = 0.5
-
-const SHAPE_TITLES: Readonly<Record<NodeShape, string>> = Object.freeze({
-  [NODE_SHAPE.CARD]: '步骤节点',
-  [NODE_SHAPE.PILL]: '开始 / 结束',
-  [NODE_SHAPE.DIAMOND]: '条件判断？',
-  [NODE_SHAPE.TEXT]: '自由批注',
-})
-
-const DEF_SHAPE_SIZE: Readonly<Record<NodeShape, { readonly w: number; readonly h: number }>> = Object.freeze({
-  [NODE_SHAPE.CARD]: { w: 196, h: 92 },
-  [NODE_SHAPE.PILL]: { w: 172, h: 44 },
-  [NODE_SHAPE.DIAMOND]: { w: 184, h: 86 },
-  [NODE_SHAPE.TEXT]: { w: 168, h: 52 },
-})
+const TEMP_PREFIX = 'tmp-node-'
+const SIZE_MIN = 44
+const SIZE_MAX = 2400
+const RAND_MAX = 1000
 
 // 自由定位节点：松手即停留在画布精确坐标，不再被强制吸回树形列
 export async function placeFreeNode(nodeId: string, x: number, y: number): Promise<void> {
@@ -30,6 +19,9 @@ export async function placeFreeNode(nodeId: string, x: number, y: number): Promi
   const ry = Math.round(y)
   const patch: NodeEdit = { x: rx, y: ry, free: true, inbox: false }
   store.patchLocalNode(nodeId, patch)
+  if (nodeId.startsWith(TEMP_PREFIX)) {
+    return
+  }
   store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
 }
 
@@ -41,12 +33,15 @@ export async function resizeNode(nodeId: string, box: NodeBox): Promise<void> {
   const patch: NodeEdit = {
     x: Math.round(box.x),
     y: Math.round(box.y),
-    w: Math.round(box.w),
-    h: Math.round(box.h),
+    w: _clampSize(box.w),
+    h: _clampSize(box.h),
     free: true,
     inbox: false,
   }
   store.patchLocalNode(nodeId, patch)
+  if (nodeId.startsWith(TEMP_PREFIX)) {
+    return
+  }
   store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
 }
 
@@ -57,27 +52,45 @@ export async function resetNodeSize(nodeId: string): Promise<void> {
   }
   const patch: NodeEdit = { w: null, h: null }
   store.patchLocalNode(nodeId, patch)
+  if (nodeId.startsWith(TEMP_PREFIX)) {
+    return
+  }
   store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
 }
 
-export async function addShapeNode(shape: NodeShape, x: number, y: number): Promise<void> {
-  const view = store.boardStore.get().view
+// 拖拽绘形松手即时乐观创建空文本节点（零占位文字、零网络等待、单次 POST 合并）
+export async function addDrawnShape(shape: NodeShape, box: NodeBox): Promise<string | null> {
+  const snap = store.boardStore.get()
+  const view = snap.view
   if (!view) {
-    return
+    return null
   }
-  const size = DEF_SHAPE_SIZE[shape]
-  const saved = await api.addNode(view.board.id, {
-    kind: NODE_KIND.TOPIC,
-    cardTitle: SHAPE_TITLES[shape],
-    text: '',
-    shape,
-    free: true,
-    x: Math.round(x - size.w * HALF),
-    y: Math.round(y - size.h * HALF),
-    w: size.w,
-    h: size.h,
-  })
-  store.commitView(await api.fetchBoard(view.board.id), saved.node.id)
+  const rx = Math.round(box.x)
+  const ry = Math.round(box.y)
+  const rw = _clampSize(box.w)
+  const rh = _clampSize(box.h)
+  const tempId = `${TEMP_PREFIX}${String(Date.now())}-${String(Math.floor(Math.random() * RAND_MAX))}`
+  const local = _makeTempNode(view.board.id, tempId, shape, { x: rx, y: ry, w: rw, h: rh })
+  _insertLocal(local)
+  try {
+    const saved = await api.addNode(view.board.id, {
+      kind: NODE_KIND.TOPIC,
+      cardTitle: '',
+      text: '',
+      note: '',
+      shape,
+      free: true,
+      x: rx,
+      y: ry,
+      w: rw,
+      h: rh,
+    })
+    _mergeSaved(tempId, saved.node, saved.board)
+    return saved.node.id
+  } catch {
+    _dropLocal(tempId)
+    return null
+  }
 }
 
 export async function setNodeShape(nodeId: string, shape: NodeShape): Promise<void> {
@@ -86,6 +99,9 @@ export async function setNodeShape(nodeId: string, shape: NodeShape): Promise<vo
     return
   }
   store.patchLocalNode(nodeId, { shape })
+  if (nodeId.startsWith(TEMP_PREFIX)) {
+    return
+  }
   store.replaceLocal(await api.editNode(view.board.id, nodeId, { shape }))
 }
 
@@ -95,4 +111,97 @@ export async function saveEdgeLabel(edgeId: string, label: string): Promise<void
     return
   }
   store.applyView(await api.editEdge(view.board.id, edgeId, label))
+}
+
+function _clampSize(val: number): number {
+  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(val)))
+}
+
+function _makeTempNode(
+  boardId: string,
+  id: string,
+  shape: NodeShape,
+  box: NodeBox,
+): MapNode {
+  const now = Date.now()
+  return {
+    id,
+    boardId,
+    kind: NODE_KIND.TOPIC,
+    text: '',
+    summary: '',
+    color: '',
+    anchor: null,
+    sourceId: null,
+    title: '',
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+    shape,
+    free: true,
+    cardId: null,
+    inbox: false,
+    parentId: null,
+    sortOrder: 0,
+    collapsed: false,
+    cardTitle: '',
+    note: '',
+    tagColor: '',
+    isFrame: false,
+    extras: [],
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+function _insertLocal(node: MapNode): void {
+  const snap = store.boardStore.get()
+  const view = snap.view
+  if (!view) {
+    return
+  }
+  store.boardStore.set({
+    view: { ...view, nodes: [...view.nodes, node] },
+    selectedId: node.id,
+    selectedIds: [node.id],
+    mountId: node.id,
+    multi: false,
+  })
+}
+
+function _mergeSaved(
+  tempId: string,
+  saved: MapNode,
+  board: store.BoardSnap['board'],
+): void {
+  const snap = store.boardStore.get()
+  const view = snap.view
+  if (!view) {
+    return
+  }
+  const nodes = view.nodes.map((item) => (item.id === tempId ? saved : item))
+  const boards = board ? snap.boards.map((b) => (b.id === board.id ? board : b)) : snap.boards
+  store.boardStore.set({
+    boards,
+    board: board ?? snap.board,
+    view: { ...view, board: board ?? view.board, nodes },
+    selectedId: snap.selectedId === tempId ? saved.id : snap.selectedId,
+    selectedIds: snap.selectedIds.map((id) => (id === tempId ? saved.id : id)),
+    mountId: snap.mountId === tempId ? saved.id : snap.mountId,
+  })
+}
+
+function _dropLocal(tempId: string): void {
+  const snap = store.boardStore.get()
+  const view = snap.view
+  if (!view) {
+    return
+  }
+  store.boardStore.set({
+    view: { ...view, nodes: view.nodes.filter((item) => item.id !== tempId) },
+    selectedIds: snap.selectedIds.filter((id) => id !== tempId),
+    selectedId: snap.selectedId === tempId ? null : snap.selectedId,
+    mountId: snap.mountId === tempId ? null : snap.mountId,
+  })
 }

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeActions, NodeVisual } from '@/components/board/MindCard'
 import type { EditValues } from '@/components/board/NodeParts'
 import type { OutlineActions } from '@/components/board/OutlineList'
@@ -8,7 +8,7 @@ import * as ops from '@/store/board-ops'
 import type { TopicPlace } from '@/store/board-ops'
 import * as store from '@/store/board-store'
 import { usePanelFree } from '@/views/board/free/panelFree'
-import type { GuideLine, LiveBox, PanelFreeOut } from '@/views/board/free/panelFree'
+import type { LiveRefs, PanelFreeOut } from '@/views/board/free/panelFree'
 import { makeBatchOps, makeCardActions, makeListActions, runAutoGroup, submitTopic } from '@/views/board/panelActions'
 import type { BatchOps, CreatorState } from '@/views/board/panelActions'
 import { useBoardDrag } from '@/views/board/useBoardDrag'
@@ -22,18 +22,19 @@ export type { BatchOps, CreatorState }
 export interface PanelModel {
   readonly data: PanelData
   readonly drag: DragOut
-  readonly liveBox: LiveBox | null
-  readonly guides: readonly GuideLine[]
+  readonly liveRefs: LiveRefs
+  readonly liveInkRef: RefObject<HTMLCanvasElement | null>
+  readonly shapeActive: boolean
   readonly nudged: boolean
   readonly creator: CreatorState | null
   readonly visualOf: (nodeId: string) => NodeVisual
   readonly cardActions: NodeActions
   readonly outlineActions: OutlineActions
   readonly batchOps: BatchOps
+  readonly onCanvasDown: (ev: ReactPointerEvent<HTMLDivElement>) => void
   readonly onSheetKey: (ev: ReactKeyboardEvent<HTMLElement>) => void
   readonly onAutoGroup: () => void
   readonly onNewRoot: () => void
-  readonly onAddShape: PanelFreeOut['onAddShape']
   readonly onCrumb: (nodeId: string | null) => void
   readonly onToggleMulti: () => void
   readonly onClearSel: () => void
@@ -48,8 +49,14 @@ export function useBoardPanel(): PanelModel {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creator, setCreator] = useState<CreatorState | null>(null)
   const [nudged, setNudged] = useState(false)
-  const drag = _usePanelDrag(data)
-  const freeBox = usePanelFree({ spots: data.layout.spots, viewport: data.flip.viewport, canvasRef: data.canvasRef })
+  const liveInkRef = useRef<HTMLCanvasElement | null>(null)
+  const freeBox = usePanelFree({
+    spots: data.layout.spots,
+    getVp: data.flip.getVp,
+    canvasRef: data.canvasRef,
+    worldRef: data.worldRef,
+  })
+  const drag = _usePanelDrag(data, freeBox.shapeActive)
   const openCreator = _useCreator(data.nodes, setEditingId, setCreator)
   const closePopup = useCallback((): void => {
     setCreator(null)
@@ -57,27 +64,27 @@ export function useBoardPanel(): PanelModel {
   }, [])
   const onSheetKey = _usePanelKeys(data, drag, creator !== null || editingId !== null, openCreator, closePopup)
   const baseCard = makeCardActions(data, drag, setCreator, setEditingId)
-  const cardActions = _wrapCardActs(baseCard, drag, freeBox)
+  const cardActions = useMemo(() => _wrapCardActs(baseCard, drag, freeBox), [baseCard, drag, freeBox])
+  const onCanvasDown = _useCanvasDown(freeBox, drag)
+  const onCrumb = _useCrumb(data.flip.captureFlip)
 
   return {
     data,
     drag,
-    liveBox: freeBox.liveBox,
-    guides: freeBox.guides,
+    liveRefs: freeBox.liveRefs,
+    liveInkRef,
+    shapeActive: freeBox.shapeActive,
     nudged,
     creator,
     visualOf: _useVisualFn(data, drag, editingId),
     cardActions,
-    outlineActions: makeListActions(data, drag, baseCard, openCreator),
+    outlineActions: makeListActions(drag, baseCard),
     batchOps: makeBatchOps(data, openCreator, baseCard.onStartEdit, freeBox.onSetShape),
+    onCanvasDown,
     onSheetKey,
     onAutoGroup: () => runAutoGroup(data.flip.captureFlip, setNudged),
     onNewRoot: () => openCreator(ops.TOPIC_PLACE.ROOT, data.snap.focusId),
-    onAddShape: freeBox.onAddShape,
-    onCrumb: (id) => {
-      data.flip.captureFlip()
-      store.focusBranch(id)
-    },
+    onCrumb,
     onToggleMulti: store.toggleMulti,
     onClearSel: store.clearSelect,
     onDropRel: (edgeId) => void ops.unlinkRelation(edgeId),
@@ -85,6 +92,29 @@ export function useBoardPanel(): PanelModel {
     onCreateTopic: (vals) => submitTopic(creator, vals, setCreator, data.flip.captureFlip),
     onCloseTopic: () => setCreator(null),
   }
+}
+
+function _useCrumb(captureFlip: () => void): (id: string | null) => void {
+  return useCallback((id: string | null): void => {
+    captureFlip()
+    store.focusBranch(id)
+  }, [captureFlip])
+}
+
+function _useCanvasDown(
+  freeBox: PanelFreeOut,
+  drag: DragOut,
+): (ev: ReactPointerEvent<HTMLDivElement>) => void {
+  return useCallback(
+    (ev: ReactPointerEvent<HTMLDivElement>): void => {
+      if (freeBox.shapeActive) {
+        freeBox.onDrawDown(ev)
+      } else {
+        drag.onCanvasDown(ev)
+      }
+    },
+    [freeBox, drag],
+  )
 }
 
 function _wrapCardActs(
@@ -95,6 +125,9 @@ function _wrapCardActs(
   return {
     ...base,
     onStartDrag: (id, ev) => {
+      if (freeBox.shapeActive) {
+        return
+      }
       if (ev.shiftKey) {
         drag.onCardDown(id, ev)
         return
@@ -121,14 +154,16 @@ function _useCreator(
   )
 }
 
-function _usePanelDrag(data: PanelData): DragOut {
+function _usePanelDrag(data: PanelData, shapeActive: boolean): DragOut {
   return useBoardDrag({
     nodes: data.nodes,
     view: data.viewMode,
     multi: data.snap.multi,
     layout: data.layout,
-    viewport: data.flip.viewport,
-    setViewport: data.flip.setViewport,
+    getVp: data.flip.getVp,
+    liveVp: data.flip.liveVp,
+    commitVp: data.flip.commitVp,
+    shapeActive,
     canvasRef: data.canvasRef,
     worldRef: data.worldRef,
     captureFlip: data.flip.captureFlip,

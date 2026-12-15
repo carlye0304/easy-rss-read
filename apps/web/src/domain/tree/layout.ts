@@ -1,6 +1,7 @@
 import type { MapNode } from '@easy-rss/shared'
 import { cardView, nodeOrigins, tagVar } from '@/domain/board'
 import type { NodeBox, Point, Size } from '@/domain/board'
+import { calcBounds } from '@/domain/tree/bounds'
 import { bucketTree, countSubtree, visibleRoots } from '@/domain/tree/forest'
 import { taperedInk } from '@/domain/tree/ink'
 
@@ -129,7 +130,7 @@ export function layoutForest(
     spots: pCtx.spots,
     frames: pCtx.frames,
     edges: pCtx.edges,
-    bounds: _calcBounds(pCtx.items),
+    bounds: calcBounds(pCtx.items),
   }
 }
 
@@ -183,15 +184,22 @@ function _calcSubtreeH(children: readonly MeasureBox[], frame: boolean, height: 
   return frame ? span + FRAME_SPAN_ADD : Math.max(height, span)
 }
 
-function _place(
-  ctx: PlaceCtx,
+function _placeCoords(
   box: MeasureBox,
   origin: Point,
-  port: Point | null,
-): number {
+): { readonly px: number; readonly py: number; readonly cy: number } {
+  if (box.node.free && !box.frame) {
+    return { px: box.node.x, py: box.node.y, cy: box.node.y + box.height * HALF }
+  }
   const cy = origin.y + box.subtreeH * HALF
-  const px = box.frame ? origin.x + FRAME_LABEL_X : origin.x
-  const py = box.frame ? origin.y : cy - box.height * HALF
+  if (box.frame) {
+    return { px: origin.x + FRAME_LABEL_X, py: origin.y, cy }
+  }
+  return { px: origin.x, py: cy - box.height * HALF, cy }
+}
+
+function _place(ctx: PlaceCtx, box: MeasureBox, origin: Point, port: Point | null): number {
+  const { px, py, cy } = _placeCoords(box, origin)
   const spot: NodeSpot = {
     id: box.node.id,
     node: box.node,
@@ -207,7 +215,7 @@ function _place(
   ctx.items.push(spot)
   ctx.spots.set(spot.id, spot)
   if (port) {
-    ctx.edges.push(_makeTreeEdge(port, { x: origin.x, y: cy }, box.node))
+    ctx.edges.push(_makeTreeEdge(port, { x: px, y: cy }, box.node))
   }
   const right = _placeChildren(ctx, box, origin, cy)
   if (!box.frame) {
@@ -272,26 +280,4 @@ function _nodeHeight(node: MapNode, frameHead: boolean, measured: number | undef
     est += ORIGIN_ADD_H
   }
   return est
-}
-
-function _calcBounds(items: readonly NodeSpot[]): MapBounds {
-  if (items.length === 0) {
-    return { x: 0, y: 0, w: 1, h: 1 }
-  }
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const spot of items) {
-    minX = Math.min(minX, spot.x)
-    minY = Math.min(minY, spot.y)
-    maxX = Math.max(maxX, spot.x + spot.w)
-    maxY = Math.max(maxY, spot.y + spot.h)
-  }
-  return {
-    x: minX,
-    y: minY,
-    w: Math.max(maxX - minX, 1),
-    h: Math.max(maxY - minY, 1),
-  }
 }

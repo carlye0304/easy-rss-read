@@ -9,11 +9,11 @@ import type {
   WheelEvent,
 } from 'react'
 import { Minus, Plus } from 'lucide-react'
+import { LiveOverlay } from '@/components/board/live/LiveOverlay'
+import type { LiveRefs } from '@/components/board/live/LiveOverlay'
 import { MindCard } from '@/components/board/MindCard'
 import type { NodeActions, NodeVisual } from '@/components/board/MindCard'
 import type { NodeBox } from '@/domain/board'
-import { GUIDE_AXIS } from '@/domain/tree/guides'
-import type { GuideLine, LiveBox } from '@/domain/tree/guides'
 import type { FrameRect, MapLayout, TreeEdge } from '@/domain/tree/layout'
 import { scaleLabel } from '@/domain/tree/viewport'
 import type { RelLine, Viewport, WireLine } from '@/domain/tree/viewport'
@@ -22,10 +22,11 @@ export interface MapStageProps {
   readonly title: string
   readonly canvasRef: RefObject<HTMLDivElement | null>
   readonly worldRef: RefObject<HTMLDivElement | null>
+  readonly liveInkRef: RefObject<HTMLCanvasElement | null>
+  readonly liveRefs: LiveRefs
+  readonly shapeActive: boolean
   readonly layout: MapLayout
   readonly relEdges: readonly RelLine[]
-  readonly guides: readonly GuideLine[]
-  readonly liveBox: LiveBox | null
   readonly wire: WireLine | null
   readonly marquee: NodeBox | null
   readonly viewport: Viewport
@@ -42,7 +43,6 @@ export interface MapStageProps {
   readonly onFit: () => void
   readonly onDropRel: (edgeId: string) => void
   readonly onEditRel: (edgeId: string, label: string) => void
-  readonly onNewTopic: () => void
 }
 
 interface FrameStyle extends CSSProperties {
@@ -50,7 +50,6 @@ interface FrameStyle extends CSSProperties {
 }
 
 const ZOOM_ICON = 16
-const EMPTY_ICON = 24
 const PX = 'px'
 const WIRE_DOT_R = 4
 const TRANS_NONE = 'none'
@@ -58,6 +57,7 @@ const CLS_CANVAS = 'board-canvas'
 const CLS_CANVAS_PAN = 'board-canvas is-panning'
 const KEY_ESC = 'Escape'
 const LBL_MAX = 40
+const TOOL_SHAPE = 'shape'
 
 export function MapStage(props: MapStageProps): ReactElement {
   const [editRel, setEditRel] = useState<RelLine | null>(null)
@@ -66,6 +66,7 @@ export function MapStage(props: MapStageProps): ReactElement {
       <div
         ref={props.canvasRef}
         className={props.panning ? CLS_CANVAS_PAN : CLS_CANVAS}
+        data-tool={props.shapeActive ? TOOL_SHAPE : undefined}
         onPointerDown={props.onCanvasDown}
         onClick={() => {
           setEditRel(null)
@@ -75,7 +76,7 @@ export function MapStage(props: MapStageProps): ReactElement {
       >
         {props.dock}
         <WorldHost props={props} editRel={editRel} onPickRel={setEditRel} />
-        {props.layout.items.length === 0 ? <EmptyMap onNewTopic={props.onNewTopic} /> : null}
+        <canvas ref={props.liveInkRef} className="ink-live" aria-hidden="true" />
         {props.marquee ? <MarqueeBox box={props.marquee} /> : null}
       </div>
       <ZoomControls scale={props.viewport.scale} onZoomStep={props.onZoomStep} onFit={props.onFit} />
@@ -94,13 +95,13 @@ function WorldHost({
 }): ReactElement {
   const { layout, viewport } = props
   const style: CSSProperties = {
-    transform: `translate(${String(viewport.x)}${PX}, ${String(viewport.y)}${PX}) scale(${String(viewport.scale)})`,
+    transform: `translate3d(${String(viewport.x)}${PX}, ${String(viewport.y)}${PX}, 0) scale(${String(viewport.scale)})`,
     transition: props.panAnimMs > 0 ? `transform ${String(props.panAnimMs)}ms var(--ease-out)` : TRANS_NONE,
   }
   return (
     <div ref={props.worldRef} className="board-world" role="tree" aria-label={props.title} aria-multiselectable="true" style={style}>
       <FrameLayer frames={layout.frames} />
-      <EdgeLayer treeEdges={layout.edges} relEdges={props.relEdges} guides={props.guides} wire={props.wire} onDropRel={props.onDropRel} onPickRel={onPickRel} />
+      <EdgeLayer treeEdges={layout.edges} relEdges={props.relEdges} wire={props.wire} onDropRel={props.onDropRel} onPickRel={onPickRel} />
       <RelLabels items={props.relEdges} editId={editRel?.id ?? null} onPick={onPickRel} />
       {editRel ? (
         <EdgeLabelForm
@@ -117,12 +118,11 @@ function WorldHost({
           key={spot.id}
           spot={spot}
           state={props.visualOf(spot.id)}
-          liveBox={props.liveBox?.id === spot.id ? props.liveBox.box : null}
-          resizing={props.liveBox?.id === spot.id && props.liveBox.resizing}
           actions={props.actions}
         />
       ))}
       {props.inkLayer}
+      <LiveOverlay refs={props.liveRefs} />
     </div>
   )
 }
@@ -147,14 +147,12 @@ function FrameLayer({ frames }: { readonly frames: readonly FrameRect[] }): Reac
 function EdgeLayer({
   treeEdges,
   relEdges,
-  guides,
   wire,
   onDropRel,
   onPickRel,
 }: {
   readonly treeEdges: readonly TreeEdge[]
   readonly relEdges: readonly RelLine[]
-  readonly guides: readonly GuideLine[]
   readonly wire: WireLine | null
   readonly onDropRel: (edgeId: string) => void
   readonly onPickRel: (rel: RelLine) => void
@@ -176,7 +174,6 @@ function EdgeLayer({
           }} />
         </g>
       ))}
-      <GuideLines guides={guides} />
       {wire ? (
         <g>
           <path className="board-wire-line" d={wire.d} />
@@ -184,24 +181,6 @@ function EdgeLayer({
         </g>
       ) : null}
     </svg>
-  )
-}
-
-function GuideLines({ guides }: { readonly guides: readonly GuideLine[] }): ReactElement {
-  return (
-    <>
-      {guides.map((g, idx) => (
-        <line
-          key={`${g.axis}-${String(idx)}`}
-          className="board-guide-line"
-          data-kind={g.kind}
-          x1={g.axis === GUIDE_AXIS.X ? g.pos : g.from}
-          y1={g.axis === GUIDE_AXIS.Y ? g.pos : g.from}
-          x2={g.axis === GUIDE_AXIS.X ? g.pos : g.to}
-          y2={g.axis === GUIDE_AXIS.Y ? g.pos : g.to}
-        />
-      ))}
-    </>
   )
 }
 
@@ -274,10 +253,6 @@ function TreeInk({ edge }: { readonly edge: TreeEdge }): ReactElement {
 
 function MarqueeBox({ box }: { readonly box: NodeBox }): ReactElement {
   return <i className="board-marquee" style={{ left: `${String(box.x)}${PX}`, top: `${String(box.y)}${PX}`, width: `${String(box.w)}${PX}`, height: `${String(box.h)}${PX}` }} />
-}
-
-function EmptyMap({ onNewTopic }: { readonly onNewTopic: () => void }): ReactElement {
-  return <div className="board-empty"><button type="button" aria-label="New topic" onClick={onNewTopic}><Plus size={EMPTY_ICON} /></button></div>
 }
 
 function ZoomControls({ scale, onZoomStep, onFit }: { readonly scale: number; readonly onZoomStep: (zoomIn: boolean) => void; readonly onFit: () => void }): ReactElement {

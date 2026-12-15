@@ -59,10 +59,8 @@ export function makeCardActions(
 }
 
 export function makeListActions(
-  data: PanelData,
   drag: DragOut,
   cardActions: NodeActions,
-  openCreator: (place: TopicPlace, refId: string | null) => void,
 ): OutlineActions {
   return {
     onPick: store.selectNode,
@@ -72,7 +70,6 @@ export function makeListActions(
     onStartEdit: cardActions.onStartEdit,
     onSaveEdit: cardActions.onSaveEdit,
     onStopEdit: cardActions.onStopEdit,
-    onNewTopic: () => openCreator(ops.TOPIC_PLACE.ROOT, data.snap.focusId),
   }
 }
 

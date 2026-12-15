@@ -107,7 +107,12 @@
   overflow: hidden;
   touch-action: none;
   cursor: grab;
+  contain: layout style paint;
   background: radial-gradient(circle, var(--hairline) .78px, transparent .98px) 0 0 / 20px 20px;
+}
+
+.board-canvas[data-tool='shape'] {
+  cursor: crosshair;
 }
 
 .board-canvas.is-panning {
@@ -118,6 +123,7 @@
   transform-origin: 0 0;
   position: absolute;
   inset: 0;
+  will-change: transform;
 }
 
 .board-links {
@@ -181,7 +187,12 @@
   overflow-wrap: anywhere;
   user-select: none;
   -webkit-user-select: none;
-  transition: translate var(--t2) var(--ease-out), border-color var(--t2), box-shadow var(--t2);
+  transition: border-color var(--t1), box-shadow var(--t1);
+}
+
+.board-node[data-moving] {
+  will-change: transform;
+  transition: none;
 }
 
 .board-node:hover {
@@ -463,22 +474,4 @@
   background: var(--accent-soft);
   border: 1px solid var(--accent);
   border-radius: 4px;
-}
-
-.board-empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--ink-3);
-  pointer-events: none;
-}
-
-.board-empty button {
-  pointer-events: auto;
-  border: 1.5px dashed var(--edge);
-  border-radius: 50%;
-  width: 56px;
-  height: 56px;
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
 }

@@ -1,22 +1,13 @@
-import { useMemo } from 'react'
 import type { ReactElement } from 'react'
 import type { ArtDetail } from '@easy-rss/shared'
 import { ArticleHead } from '@/components/reader/ArticleHead'
 import { WidthRail } from '@/components/reader/WidthRail'
-import { ArticleGuideEnd, ArticleGuideTop } from '@/components/tutor/ArticleGuide'
+import { ArticleGuideEnd } from '@/components/tutor/ArticleGuide'
 import { setPrefs, useApp } from '@/store/app-store'
-import { fetchNextStep, openFocus, relayNextStep, useTutor } from '@/store/tutor-store'
-
-export function useArtFocus(articleId: string): ReadonlyMap<string, string> {
-  const tutor = useTutor()
-  const step = tutor.view?.steps.find((item) => item.articleId === articleId)
-  return useMemo(() => new Map((step?.focus ?? []).map((item) => [item.pid, item.label])), [step])
-}
+import { fetchNextStep, relayNextStep, useTutor } from '@/store/tutor-store'
 
 export function ReaderGuideTop({ detail }: { readonly detail: ArtDetail }): ReactElement {
   const app = useApp()
-  const tutor = useTutor()
-  const step = tutor.view?.steps.find((item) => item.articleId === detail.id) ?? null
   return (
     <>
       <WidthRail
@@ -24,12 +15,6 @@ export function ReaderGuideTop({ detail }: { readonly detail: ArtDetail }): Reac
         onCommit={(readerWidth) => { setPrefs({ readerWidth }) }}
       />
       <ArticleHead detail={detail} now={Date.now()} />
-      {step ? (
-        <ArticleGuideTop
-          step={step}
-          onJumpPid={(pid) => { openFocus(detail.id, pid) }}
-        />
-      ) : null}
     </>
   )
 }

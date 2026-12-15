@@ -26,7 +26,6 @@ export interface ParaBlockProps {
   readonly pulseSid: string | null
   readonly sweepSid: string | null
   readonly focusPara?: boolean
-  readonly focusTag?: string
   readonly onHover: (target: RailTarget | null) => void
   readonly onWord: (tap: WordTap) => void
   readonly onLocate: (nodeId: string) => void
@@ -54,9 +53,7 @@ export function ParaBlock(props: ParaBlockProps): ReactElement {
       data-pid={para.pid}
       data-kind={para.kind}
       data-focus={props.focusPara || undefined}
-      data-key={Boolean(props.focusTag) || undefined}
     >
-      {props.focusTag ? <span className="para-margin-tag" data-content="tutor">{props.focusTag}</span> : null}
       <ProseTag kind={para.kind}>
         <SentenceList {...props} />
       </ProseTag>
@@ -139,14 +136,16 @@ function ImagePara({
   const src = para.src
   return (
     <figure className="img-block" data-pid={para.pid}>
-      <img
-        src={src}
-        alt={para.text}
-        loading="lazy"
-        onClick={() => {
-          onZoom(src)
-        }}
-      />
+      <div className="img-frame">
+        <img
+          src={src}
+          alt={para.text}
+          loading="lazy"
+          onClick={() => {
+            onZoom(src)
+          }}
+        />
+      </div>
       {para.text ? <figcaption data-content="caption">{para.text}</figcaption> : null}
     </figure>
   )

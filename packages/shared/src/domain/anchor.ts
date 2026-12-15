@@ -11,6 +11,10 @@ export const THEME_MODE = Object.freeze({
   LIGHT: 'light',
   SEPIA: 'sepia',
   DARK: 'dark',
+  SLATE: 'slate',
+  MIDNIGHT: 'midnight',
+  OBSIDIAN: 'obsidian',
+  FOREST: 'forest',
 } as const)
 
 export type ThemeMode = (typeof THEME_MODE)[keyof typeof THEME_MODE]

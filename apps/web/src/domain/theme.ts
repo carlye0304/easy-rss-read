@@ -6,6 +6,10 @@ export const THEME_KEY = Object.freeze({
   LIGHT: 'light',
   SEPIA: 'sepia',
   DARK: 'dark',
+  SLATE: 'slate',
+  MIDNIGHT: 'midnight',
+  OBSIDIAN: 'obsidian',
+  FOREST: 'forest',
 } as const)
 
 export type ThemeKey = (typeof THEME_KEY)[keyof typeof THEME_KEY]
@@ -15,14 +19,45 @@ export const THEME_LIST: readonly ThemeMode[] = Object.freeze([
   THEME_MODE.LIGHT,
   THEME_MODE.SEPIA,
   THEME_MODE.DARK,
+  THEME_MODE.SLATE,
+  THEME_MODE.MIDNIGHT,
+  THEME_MODE.OBSIDIAN,
+  THEME_MODE.FOREST,
 ])
 
 export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = Object.freeze({
   [THEME_MODE.AUTO]: 'Paper',
   [THEME_MODE.LIGHT]: 'Light',
   [THEME_MODE.SEPIA]: 'Sepia',
-  [THEME_MODE.DARK]: 'Dark',
+  [THEME_MODE.DARK]: 'Charcoal Dark',
+  [THEME_MODE.SLATE]: 'Slate Dark',
+  [THEME_MODE.MIDNIGHT]: 'Midnight Dark',
+  [THEME_MODE.OBSIDIAN]: 'Obsidian OLED',
+  [THEME_MODE.FOREST]: 'Forest Dark',
 })
+
+export const THEME_SHORT: Readonly<Record<ThemeMode, string>> = Object.freeze({
+  [THEME_MODE.AUTO]: '暖纸',
+  [THEME_MODE.LIGHT]: '纯白',
+  [THEME_MODE.SEPIA]: '羊皮',
+  [THEME_MODE.DARK]: '暖炭',
+  [THEME_MODE.SLATE]: '石墨',
+  [THEME_MODE.MIDNIGHT]: '午夜',
+  [THEME_MODE.OBSIDIAN]: '曜石',
+  [THEME_MODE.FOREST]: '苔原',
+})
+
+const DARK_KEYS: ReadonlySet<ThemeKey> = new Set([
+  THEME_KEY.DARK,
+  THEME_KEY.SLATE,
+  THEME_KEY.MIDNIGHT,
+  THEME_KEY.OBSIDIAN,
+  THEME_KEY.FOREST,
+])
+
+export function isDarkTheme(key: ThemeKey): boolean {
+  return DARK_KEYS.has(key)
+}
 
 export interface ClothTone {
   readonly cloth: string

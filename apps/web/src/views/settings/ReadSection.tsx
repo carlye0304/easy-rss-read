@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { FONT_FACE, PREFS_BASE } from '@easy-rss/shared'
 import type { FontFace, ThemeMode } from '@easy-rss/shared'
-import { THEME_LABEL, THEME_LIST } from '@/domain/theme'
+import { THEME_LABEL, THEME_LIST, THEME_SHORT } from '@/domain/theme'
 import { setPrefs, useApp } from '@/store/app-store'
 
 const WIDTH_STEP = 20
@@ -104,19 +104,20 @@ function FaceRow({ font }: { readonly font: FontFace }): ReactElement {
 
 function ThemeRow({ theme }: { readonly theme: ThemeMode }): ReactElement {
   return (
-    <div className="set-row">
+    <div className="set-row set-theme-row">
       <span className="set-lbl" data-content="settings">主题</span>
-      <div className="set-ctrl">
+      <div className="set-theme-grid">
         {THEME_LIST.map((item) => (
           <button
             key={item}
             type="button"
-            className="swatch-btn"
+            className="set-theme-chip"
             aria-label={THEME_LABEL[item]}
             aria-pressed={theme === item}
             onClick={() => { setPrefs({ theme: item }) }}
           >
             <span className="swatch" data-swatch={item} aria-hidden="true" />
+            <span className="set-theme-name" data-content="settings">{THEME_SHORT[item]}</span>
           </button>
         ))}
       </div>

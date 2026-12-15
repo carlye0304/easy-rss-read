@@ -6,7 +6,7 @@ import { buildRelEdges } from '@/domain/tree/viewport'
 import { readMins, relTime } from '@/domain/format'
 import { evalDrag, markTargets } from '@/domain/review'
 import { ROOM, formatRoute, parseRoute } from '@/domain/route'
-import { THEME_KEY, boardInk, boardWash, resolveTheme } from '@/domain/theme'
+import { THEME_KEY, boardInk, boardWash, isDarkTheme, resolveTheme } from '@/domain/theme'
 import { estLines, findExcerpt, indexMarks, splitWords, wordClass } from '@/domain/words'
 
 describe('route domain', () => {
@@ -45,6 +45,13 @@ describe('theme and format domain', () => {
     expect(resolveTheme(THEME_MODE.AUTO, false)).toBe(THEME_KEY.PAPER)
     expect(resolveTheme(THEME_MODE.AUTO, true)).toBe(THEME_KEY.DARK)
     expect(resolveTheme(THEME_MODE.LIGHT, false)).toBe(THEME_KEY.LIGHT)
+    expect(resolveTheme(THEME_MODE.SLATE, false)).toBe(THEME_KEY.SLATE)
+    expect(resolveTheme(THEME_MODE.MIDNIGHT, false)).toBe(THEME_KEY.MIDNIGHT)
+    expect(resolveTheme(THEME_MODE.OBSIDIAN, false)).toBe(THEME_KEY.OBSIDIAN)
+    expect(resolveTheme(THEME_MODE.FOREST, false)).toBe(THEME_KEY.FOREST)
+    expect(isDarkTheme(THEME_KEY.PAPER)).toBe(false)
+    expect(isDarkTheme(THEME_KEY.SLATE)).toBe(true)
+    expect(isDarkTheme(THEME_KEY.OBSIDIAN)).toBe(true)
     expect(boardWash('green')).toBe('var(--hl-green)')
     expect(boardInk('unknown')).toBe('var(--hl-ink-yellow)')
   })

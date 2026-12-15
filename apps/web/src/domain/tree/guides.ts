@@ -9,12 +9,6 @@ export type GuideKind = (typeof GUIDE_KIND)[keyof typeof GUIDE_KIND]
 export const RESIZE_DIR = Object.freeze({ NW: 'nw', NE: 'ne', SW: 'sw', SE: 'se' } as const)
 export type ResizeDir = (typeof RESIZE_DIR)[keyof typeof RESIZE_DIR]
 
-export interface LiveBox {
-  readonly id: string
-  readonly box: NodeBox
-  readonly resizing: boolean
-}
-
 export interface GuideLine {
   readonly axis: GuideAxis
   readonly kind: GuideKind

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ROOM } from '@/domain/route'
 import type { Room } from '@/domain/route'
-import { resolveTheme } from '@/domain/theme'
+import { isDarkTheme, resolveTheme } from '@/domain/theme'
+import type { ThemeKey } from '@/domain/theme'
 import {
   PANEL,
   closePanel,
@@ -36,7 +37,18 @@ const EVT_FS = 'fullscreenchange'
 const PROP_SIZE = '--size'
 const PROP_MEASURE = '--measure'
 const THEME_QUERY_KEY = 'theme'
-const PREVIEW_THEMES: ReadonlySet<string> = new Set(['paper', 'light', 'sepia', 'dark'])
+const TONE_DARK = 'dark'
+const TONE_LIGHT = 'light'
+const PREVIEW_THEMES: ReadonlySet<ThemeKey> = new Set([
+  'paper',
+  'light',
+  'sepia',
+  'dark',
+  'slate',
+  'midnight',
+  'obsidian',
+  'forest',
+])
 
 export interface ShellModel {
   readonly app: AppSnap
@@ -162,9 +174,11 @@ function _useThemeEffect(
   useEffect(() => {
     const root = document.documentElement
     const preview = new URLSearchParams(window.location.search).get(THEME_QUERY_KEY)
-    root.dataset.theme = preview && PREVIEW_THEMES.has(preview)
-      ? preview
+    const active = preview && PREVIEW_THEMES.has(preview as ThemeKey)
+      ? (preview as ThemeKey)
       : resolveTheme(theme, sysDark)
+    root.dataset.theme = active
+    root.dataset.tone = isDarkTheme(active) ? TONE_DARK : TONE_LIGHT
     root.dataset.font = font
     root.style.setProperty(PROP_SIZE, `${String(fontSize)}px`)
     root.style.setProperty(PROP_MEASURE, `${String(readerWidth)}px`)

@@ -1,5 +1,5 @@
 import { INK_TOOL } from '@easy-rss/shared'
-import type { InkScope, InkStroke, StrokePt } from '@easy-rss/shared'
+import type { InkScope, InkStroke, NodeShape, StrokePt } from '@easy-rss/shared'
 import { dropInk, fetchInk, postInk } from '@/api/boards'
 import { DRAW_MODE, INK_COLORS } from '@/domain/ink'
 import type { DrawMode } from '@/domain/ink'
@@ -10,6 +10,8 @@ export type { DrawMode }
 
 export interface InkSnap {
   readonly mode: DrawMode
+  readonly shape: NodeShape | null
+  readonly locked: boolean
   readonly color: string
   readonly buckets: Readonly<Record<string, readonly InkStroke[]>>
 }
@@ -20,7 +22,9 @@ const KEY_SEP = ':'
 
 export const inkStore = createStore<InkSnap>({
   mode: DRAW_MODE.SELECT,
-  color: INK_COLORS[1] ?? '#B44324',
+  shape: null,
+  locked: false,
+  color: INK_COLORS[2] ?? '#E05A3F',
   buckets: {},
 })
 
@@ -29,7 +33,15 @@ export function useInk(): InkSnap {
 }
 
 export function setDrawMode(mode: DrawMode): void {
-  inkStore.set({ mode })
+  inkStore.set({ mode, shape: null })
+}
+
+export function setShapeTool(shape: NodeShape | null): void {
+  inkStore.set({ shape, mode: DRAW_MODE.SELECT })
+}
+
+export function toggleLock(): void {
+  inkStore.set({ locked: !inkStore.get().locked })
 }
 
 export function setInkColor(color: string): void {
@@ -94,6 +106,21 @@ export async function eraseInkStroke(scope: InkScope, scopeId: string, strokeId:
   } catch {
     // 失败时静默保持当前页面状态
   }
+}
+
+export async function eraseInkBatch(
+  scope: InkScope,
+  scopeId: string,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) {
+    return
+  }
+  const drop = new Set(ids)
+  const key = inkKey(scope, scopeId)
+  const cur = inkStore.get().buckets[key] ?? []
+  _setBucket(key, cur.filter((item) => !drop.has(item.id)))
+  await Promise.allSettled(ids.map((id) => dropInk(scope, scopeId, id)))
 }
 
 export async function undoLastInk(scope: InkScope, scopeId: string): Promise<void> {

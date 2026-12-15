@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactElement, RefObject } from 'react'
 import { INK_TOOL } from '@easy-rss/shared'
 import type { InkStroke, InkTool, StrokePt } from '@easy-rss/shared'
+import { clearCanvas, paintSeg, prepCanvas } from '@/components/board/live/paintInk'
+import { StrokeList } from '@/components/board/live/StrokeList'
 import type { Point } from '@/domain/board'
-import {
-  DRAW_MODE,
-  hitsStroke,
-  markerPath,
-  samplePressure,
-  simplifyPts,
-  strokeOutline,
-} from '@/domain/ink'
+import { DRAW_MODE, hitsStroke, samplePressure, simplifyPts } from '@/domain/ink'
 import type { DrawMode, RawTap } from '@/domain/ink'
 
 export interface InkLayerProps {
@@ -18,26 +13,40 @@ export interface InkLayerProps {
   readonly color: string
   readonly strokes: readonly InkStroke[]
   readonly hostRef: RefObject<HTMLElement | null>
+  readonly liveCanvasRef?: RefObject<HTMLCanvasElement | null>
   readonly toLocal: (client: Point) => Point
   readonly onSave: (tool: InkTool, points: readonly StrokePt[]) => void
-  readonly onErase: (strokeId: string) => void
+  readonly onErase: (strokeIds: readonly string[]) => void
   readonly worldSpace?: boolean
+  readonly disabled?: boolean
 }
 
-interface ActiveStroke {
+interface InkNodes {
+  readonly host: HTMLElement | null
+  readonly svg: SVGSVGElement | null
+  readonly live: HTMLCanvasElement | null
+}
+
+interface ActiveInk {
   readonly pointerId: number
   readonly tool: InkTool
   readonly erasing: boolean
+  readonly color: string
+  readonly hostRect: DOMRect
   readonly pts: StrokePt[]
+  readonly pending: StrokePt[]
+  readonly erased: Set<string>
+  ctx: CanvasRenderingContext2D | null
   lastTap: RawTap
+  lastDraw: StrokePt | null
+  rafId: number
 }
 
 const PEN_TYPE = 'pen'
 const TOUCH_TYPE = 'touch'
 const MIN_STEP = 1.6
-const MARKER_OPACITY = 0.34
-const MARKER_W = 14
-const PEN_W = 2.8
+const PT_P = 2
+const OPACITY_ZERO = '0'
 const CLS_WORLD = 'ink-layer is-world'
 const CLS_DOC = 'ink-layer is-doc'
 const INTERACT_SEL = 'button, input, textarea, [data-resize], .canvas-dock, .board-tools, .board-zoom'
@@ -46,180 +55,206 @@ const EV_MOVE = 'pointermove'
 const EV_UP = 'pointerup'
 const EV_CANCEL = 'pointercancel'
 
-// 全区域压感墨水图层（纯组件）：支持 Apple Pencil 压感、鼠标笔锋与 iPad 笔写指移防误触
+// 全区域压感墨水图层：历史笔迹 React.memo + WeakMap 缓存，实时笔迹直绘 Canvas2D（手绘期间 0 次 React 重渲染）
 export function InkLayer(props: InkLayerProps): ReactElement {
-  const [livePts, setLivePts] = useState<readonly StrokePt[]>([])
-  const [liveTool, setLiveTool] = useState<InkTool>(INK_TOOL.PEN)
-  const actRef = useRef<ActiveStroke | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const ownLiveRef = useRef<HTMLCanvasElement | null>(null)
+  const liveRef = props.liveCanvasRef ?? ownLiveRef
+  const actRef = useRef<ActiveInk | null>(null)
   const latestRef = useRef(props)
   latestRef.current = props
 
-  _usePenCatcher(props.hostRef, actRef, latestRef, setLivePts, setLiveTool)
+  _usePenCatcher(props.hostRef, svgRef, liveRef, actRef, latestRef)
 
-  const drawing = props.mode !== DRAW_MODE.SELECT
+  const drawing = !props.disabled && props.mode !== DRAW_MODE.SELECT
   return (
-    <svg
-      className={props.worldSpace ? CLS_WORLD : CLS_DOC}
-      data-draw={drawing || undefined}
-      data-mode={props.mode}
-      aria-label="Ink annotations"
-    >
-      {props.strokes.map((item) => (
-        <StrokePath key={item.id} stroke={item} />
-      ))}
-      {livePts.length > 0 ? <LivePath pts={livePts} tool={liveTool} color={props.color} /> : null}
-    </svg>
+    <>
+      <svg
+        ref={svgRef}
+        className={props.worldSpace ? CLS_WORLD : CLS_DOC}
+        data-draw={drawing || undefined}
+        data-mode={props.mode}
+        aria-label="Ink annotations"
+      >
+        <StrokeList strokes={props.strokes} />
+      </svg>
+      {props.liveCanvasRef ? null : <canvas ref={ownLiveRef} className="ink-live" aria-hidden="true" />}
+    </>
   )
-}
-
-function StrokePath({ stroke }: { readonly stroke: InkStroke }): ReactElement {
-  if (stroke.tool === INK_TOOL.MARKER) {
-    return (
-      <path
-        className="ink-marker"
-        d={markerPath(stroke.points)}
-        stroke={stroke.color}
-        strokeWidth={stroke.width}
-        opacity={MARKER_OPACITY}
-      />
-    )
-  }
-  return <path className="ink-pen" d={strokeOutline(stroke.points, stroke.width)} fill={stroke.color} />
-}
-
-function LivePath({
-  pts,
-  tool,
-  color,
-}: {
-  readonly pts: readonly StrokePt[]
-  readonly tool: InkTool
-  readonly color: string
-}): ReactElement {
-  if (tool === INK_TOOL.MARKER) {
-    return (
-      <path
-        className="ink-marker"
-        d={markerPath(pts)}
-        stroke={color}
-        strokeWidth={MARKER_W}
-        opacity={MARKER_OPACITY}
-      />
-    )
-  }
-  return <path className="ink-pen" d={strokeOutline(pts, PEN_W)} fill={color} />
 }
 
 function _usePenCatcher(
   hostRef: RefObject<HTMLElement | null>,
-  actRef: { current: ActiveStroke | null },
+  svgRef: RefObject<SVGSVGElement | null>,
+  liveRef: RefObject<HTMLCanvasElement | null>,
+  actRef: { current: ActiveInk | null },
   latestRef: { readonly current: InkLayerProps },
-  setLivePts: (pts: readonly StrokePt[]) => void,
-  setLiveTool: (tool: InkTool) => void,
 ): void {
   useEffect(() => {
     const host = hostRef.current
-    const onHostDown = (ev: PointerEvent): void => {
-      if (_isControl(ev.target) || ev.pointerType === TOUCH_TYPE) {
-        return
-      }
-      const drawOn = latestRef.current.mode !== DRAW_MODE.SELECT
-      if (!drawOn && ev.pointerType !== PEN_TYPE) {
-        return
-      }
-      _startStroke(ev, actRef, latestRef.current, setLivePts, setLiveTool)
+    const onDown = (ev: PointerEvent): void => {
+      const nodes: InkNodes = { host, svg: svgRef.current, live: liveRef.current }
+      _onDown(ev, nodes, actRef, latestRef.current)
     }
-    const onMove = (ev: PointerEvent): void => _stepStroke(ev, actRef.current, latestRef.current, setLivePts)
-    const onUp = (ev: PointerEvent): void => _endStroke(ev, actRef, latestRef.current, setLivePts)
-
-    host?.addEventListener(EV_DOWN, onHostDown, { capture: true })
+    const onMove = (ev: PointerEvent): void => _onMove(ev, svgRef.current, actRef.current, latestRef.current)
+    const onUp = (ev: PointerEvent): void => _onUp(ev, liveRef.current, actRef, latestRef.current)
+    host?.addEventListener(EV_DOWN, onDown, { capture: true })
     window.addEventListener(EV_MOVE, onMove, { passive: false })
     window.addEventListener(EV_UP, onUp)
     window.addEventListener(EV_CANCEL, onUp)
     return () => {
-      host?.removeEventListener(EV_DOWN, onHostDown, { capture: true })
+      host?.removeEventListener(EV_DOWN, onDown, { capture: true })
       window.removeEventListener(EV_MOVE, onMove)
       window.removeEventListener(EV_UP, onUp)
       window.removeEventListener(EV_CANCEL, onUp)
     }
-  }, [hostRef, actRef, latestRef, setLivePts, setLiveTool])
+  }, [hostRef, svgRef, liveRef, actRef, latestRef])
 }
 
-function _startStroke(
+function _canStart(ev: PointerEvent, host: HTMLElement | null, props: InkLayerProps): boolean {
+  if (!host || props.disabled || _isControl(ev.target) || ev.pointerType === TOUCH_TYPE || ev.button !== 0) {
+    return false
+  }
+  return props.mode !== DRAW_MODE.SELECT || ev.pointerType === PEN_TYPE
+}
+
+function _onDown(
   ev: PointerEvent,
-  actRef: { current: ActiveStroke | null },
+  nodes: InkNodes,
+  actRef: { current: ActiveInk | null },
   props: InkLayerProps,
-  setLivePts: (pts: readonly StrokePt[]) => void,
-  setLiveTool: (tool: InkTool) => void,
 ): void {
-  if (ev.button !== 0) {
+  if (!_canStart(ev, nodes.host, props) || !nodes.host) {
     return
   }
   ev.preventDefault()
   ev.stopPropagation()
   const pt = props.toLocal({ x: ev.clientX, y: ev.clientY })
-  const erasing = props.mode === DRAW_MODE.ERASER
-  if (erasing) {
-    _tryErase(pt, props)
+  const act = _makeInk(ev, nodes, pt, props)
+  actRef.current = act
+  if (act.erasing) {
+    _markErase(pt, nodes.svg, act, props)
+  } else {
+    _flushPaint(act)
   }
+}
+
+function _makeInk(
+  ev: PointerEvent,
+  nodes: InkNodes,
+  pt: Point,
+  props: InkLayerProps,
+): ActiveInk {
+  const host = nodes.host
+  const hostRect = host ? host.getBoundingClientRect() : new DOMRect()
+  const erasing = props.mode === DRAW_MODE.ERASER
   const tool = props.mode === DRAW_MODE.MARKER ? INK_TOOL.MARKER : INK_TOOL.PEN
   const tap: RawTap = { x: pt.x, y: pt.y, t: ev.timeStamp }
   const first: StrokePt = [pt.x, pt.y, samplePressure(ev.pointerType, ev.pressure, null, tap)]
-  actRef.current = {
+  const viewPt: StrokePt = [ev.clientX - hostRect.left, ev.clientY - hostRect.top, first[PT_P]]
+  const ready = !erasing && nodes.live && host
+    ? prepCanvas(nodes.live, host, tool === INK_TOOL.MARKER)
+    : null
+  const act: ActiveInk = {
     pointerId: ev.pointerId,
     tool,
     erasing,
-    pts: [first],
+    color: props.color,
+    hostRect,
+    pts: erasing ? [] : [first],
+    pending: erasing ? [] : [viewPt],
+    erased: new Set(),
+    ctx: ready?.ctx ?? null,
     lastTap: tap,
+    lastDraw: null,
+    rafId: 0,
   }
-  setLiveTool(tool)
-  setLivePts(erasing ? [] : [first])
+  return act
 }
 
-function _stepStroke(
+function _onMove(
   ev: PointerEvent,
-  act: ActiveStroke | null,
+  svg: SVGSVGElement | null,
+  act: ActiveInk | null,
   props: InkLayerProps,
-  setLivePts: (pts: readonly StrokePt[]) => void,
 ): void {
   if (!act || act.pointerId !== ev.pointerId) {
     return
   }
   ev.preventDefault()
-  const pt = props.toLocal({ x: ev.clientX, y: ev.clientY })
-  if (act.erasing) {
-    _tryErase(pt, props)
-    return
+  const coalesced = ev.getCoalescedEvents()
+  const list = coalesced.length > 0 ? coalesced : [ev]
+  for (const sample of list) {
+    const pt = props.toLocal({ x: sample.clientX, y: sample.clientY })
+    if (act.erasing) {
+      _markErase(pt, svg, act, props)
+      continue
+    }
+    const tap: RawTap = { x: pt.x, y: pt.y, t: sample.timeStamp }
+    const p = samplePressure(sample.pointerType, sample.pressure, act.lastTap, tap)
+    act.pts.push([pt.x, pt.y, p])
+    act.pending.push([sample.clientX - act.hostRect.left, sample.clientY - act.hostRect.top, p])
+    act.lastTap = tap
   }
-  const tap: RawTap = { x: pt.x, y: pt.y, t: ev.timeStamp }
-  const pressure = samplePressure(ev.pointerType, ev.pressure, act.lastTap, tap)
-  act.pts.push([pt.x, pt.y, pressure])
-  act.lastTap = tap
-  setLivePts([...act.pts])
+  if (!act.erasing && act.rafId === 0) {
+    act.rafId = requestAnimationFrame(() => {
+      act.rafId = 0
+      _flushPaint(act)
+    })
+  }
 }
 
-function _endStroke(
+function _onUp(
   ev: PointerEvent,
-  actRef: { current: ActiveStroke | null },
+  live: HTMLCanvasElement | null,
+  actRef: { current: ActiveInk | null },
   props: InkLayerProps,
-  setLivePts: (pts: readonly StrokePt[]) => void,
 ): void {
   const act = actRef.current
   if (!act || act.pointerId !== ev.pointerId) {
     return
   }
+  if (act.rafId) {
+    cancelAnimationFrame(act.rafId)
+  }
   actRef.current = null
-  setLivePts([])
-  if (act.erasing || act.pts.length === 0) {
+  clearCanvas(live)
+  if (act.erasing) {
+    if (act.erased.size > 0) {
+      props.onErase([...act.erased])
+    }
     return
   }
-  props.onSave(act.tool, simplifyPts(act.pts, MIN_STEP))
+  if (act.pts.length > 0) {
+    props.onSave(act.tool, simplifyPts(act.pts, MIN_STEP))
+  }
 }
 
-function _tryErase(pt: Point, props: InkLayerProps): void {
+function _flushPaint(act: ActiveInk): void {
+  if (!act.ctx || act.pending.length === 0) {
+    return
+  }
+  for (const pt of act.pending) {
+    paintSeg(act.ctx, act.lastDraw, pt, act.tool, act.color)
+    act.lastDraw = pt
+  }
+  act.pending.length = 0
+}
+
+function _markErase(
+  pt: Point,
+  svg: SVGSVGElement | null,
+  act: ActiveInk,
+  props: InkLayerProps,
+): void {
   for (const stroke of props.strokes) {
-    if (hitsStroke(stroke.points, pt, stroke.width)) {
-      props.onErase(stroke.id)
+    if (act.erased.has(stroke.id) || !hitsStroke(stroke.points, pt, stroke.width)) {
+      continue
+    }
+    act.erased.add(stroke.id)
+    const node = svg?.querySelector<SVGElement>(`[data-stroke-id="${stroke.id}"]`)
+    if (node) {
+      node.style.opacity = OPACITY_ZERO
     }
   }
 }

@@ -9,7 +9,7 @@ import { WordBubble } from '@/components/reader/WordBubble'
 import { findSentHit } from '@/domain/studio/split'
 import type { HitIndex } from '@/domain/studio/split'
 import { findCardMark } from '@/domain/words'
-import { eraseInkStroke, inkKey, loadInk, saveInkStroke, useInk } from '@/store/canvas/ink-store'
+import { eraseInkBatch, inkKey, loadInk, saveInkStroke, useInk } from '@/store/canvas/ink-store'
 import { toggleSentPin, useReader } from '@/store/reader-store'
 import type { WordLook } from '@/store/reader-store'
 import { toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
@@ -93,7 +93,7 @@ export function ArticleInkHost({
         return rect ? { x: client.x - rect.left, y: client.y - rect.top } : client
       }}
       onSave={(tool, pts) => { void saveInkStroke(INK_SCOPE.ARTICLE, articleId, tool, pts) }}
-      onErase={(strokeId) => { void eraseInkStroke(INK_SCOPE.ARTICLE, articleId, strokeId) }}
+      onErase={(ids) => { void eraseInkBatch(INK_SCOPE.ARTICLE, articleId, ids) }}
     />
   )
 }

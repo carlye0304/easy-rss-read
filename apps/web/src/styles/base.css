@@ -27,8 +27,13 @@ body::after {
   pointer-events: none;
 }
 
-[data-theme="dark"] body::after {
+[data-tone="dark"] body::after {
   mix-blend-mode: screen;
+}
+
+/* 研读与自由画布工作台关闭全屏 SVG 噪声混合层，避免平移/缩放/手绘触发全屏软件重合成 */
+body:has(.shell[data-room="studio"])::after {
+  display: none;
 }
 
 body {

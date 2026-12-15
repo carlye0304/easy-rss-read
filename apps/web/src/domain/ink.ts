@@ -12,8 +12,9 @@ export type DrawMode = (typeof DRAW_MODE)[keyof typeof DRAW_MODE]
 
 export const INK_COLORS: readonly string[] = Object.freeze([
   '#231F1B',
-  '#B44324',
-  '#2563EB',
+  '#E6EAF0',
+  '#E05A3F',
+  '#3B82F6',
 ])
 
 const PEN_TYPE = 'pen'

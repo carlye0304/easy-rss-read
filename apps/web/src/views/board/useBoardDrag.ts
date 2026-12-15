@@ -46,6 +46,7 @@ interface DragBag {
   readonly touches: Map<number, Point>
   latest: DragIn
   suppress: boolean
+  wheelTimer: ReturnType<typeof setTimeout> | null
 }
 
 const LONG_PRESS_MS = 330
@@ -54,7 +55,7 @@ const BTN_TAG = 'button'
 const EV_MOVE = 'pointermove'
 const EV_UP = 'pointerup'
 const EV_CANCEL = 'pointercancel'
-const WHEEL_MS = 120
+const WHEEL_IDLE_MS = 110
 const WHEEL_PINCH_K = 0.008
 const WHEEL_STD_K = 0.0015
 const TWO_TOUCHES = 2
@@ -67,6 +68,7 @@ export function useBoardDrag(input: DragIn): DragOut {
     touches: new Map(),
     latest: input,
     suppress: false,
+    wheelTimer: null,
   })
   bagRef.current.latest = input
 
@@ -85,7 +87,7 @@ export function useBoardDrag(input: DragIn): DragOut {
     }
   }, [])
   const onWheel = useCallback(
-    (ev: WheelEvent<HTMLDivElement>): void => _handleWheel(ev, bagRef.current.latest),
+    (ev: WheelEvent<HTMLDivElement>): void => _handleWheel(ev, bagRef.current),
     [],
   )
 
@@ -119,7 +121,7 @@ function _wireDown(nodeId: string, ev: ReactPointerEvent<HTMLElement>, bag: Drag
     return
   }
   const start: Point = { x: ev.clientX, y: ev.clientY }
-  const sess = makeSession(MODE_KIND.WIRE, ev.pointerId, start, nodeId, bag.latest.viewport)
+  const sess = makeSession(MODE_KIND.WIRE, ev.pointerId, start, nodeId, bag.latest.getVp())
   sess.active = true
   bag.sess = sess
 }
@@ -137,7 +139,7 @@ function _nodeDown(
   const start: Point = { x: ev.clientX, y: ev.clientY }
   const touchSlide = ev.pointerType === TOUCH_TYPE && slidable
   const kind = touchSlide ? MODE_KIND.SLIDE : MODE_KIND.NODE
-  const sess = makeSession(kind, ev.pointerId, start, nodeId, bag.latest.viewport)
+  const sess = makeSession(kind, ev.pointerId, start, nodeId, bag.latest.getVp())
   if (touchSlide) {
     sess.timer = setTimeout(() => {
       if (bag.sess === sess && !sess.active) {
@@ -151,7 +153,7 @@ function _nodeDown(
 
 function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void {
   const cur = bag.latest
-  if (ev.button !== 0 || cur.view !== SHEET_VIEW.MAP) {
+  if (ev.button !== 0 || cur.view !== SHEET_VIEW.MAP || cur.shapeActive) {
     return
   }
   if (ev.target !== ev.currentTarget && ev.target !== cur.worldRef.current) {
@@ -160,21 +162,22 @@ function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void 
   const pt: Point = { x: ev.clientX, y: ev.clientY }
   bag.touches.set(ev.pointerId, pt)
   if (bag.touches.size === TWO_TOUCHES) {
-    const pinch = makeSession(MODE_KIND.PINCH, ev.pointerId, pt, '', cur.viewport)
+    const pinch = makeSession(MODE_KIND.PINCH, ev.pointerId, pt, '', cur.getVp())
     pinch.active = true
     pinch.pinchDist = _touchDist(bag.touches)
     bag.sess = pinch
     return
   }
   const kind = ev.shiftKey || cur.multi ? MODE_KIND.MARQUEE : MODE_KIND.PAN
-  const sess = makeSession(kind, ev.pointerId, pt, '', cur.viewport)
+  const sess = makeSession(kind, ev.pointerId, pt, '', cur.getVp())
   if (kind === MODE_KIND.MARQUEE) {
     sess.targets = readNodeRects(cur.worldRef.current)
   }
   bag.sess = sess
 }
 
-function _handleWheel(ev: WheelEvent<HTMLDivElement>, cur: DragIn): void {
+function _handleWheel(ev: WheelEvent<HTMLDivElement>, bag: DragBag): void {
+  const cur = bag.latest
   if (cur.view !== SHEET_VIEW.MAP) {
     return
   }
@@ -185,7 +188,14 @@ function _handleWheel(ev: WheelEvent<HTMLDivElement>, cur: DragIn): void {
   }
   const rate = ev.ctrlKey ? WHEEL_PINCH_K : WHEEL_STD_K
   const origin: Point = { x: ev.clientX - rect.left, y: ev.clientY - rect.top }
-  cur.setViewport(zoomAround(cur.viewport, Math.exp(-ev.deltaY * rate), origin), WHEEL_MS)
+  cur.liveVp(zoomAround(cur.getVp(), Math.exp(-ev.deltaY * rate), origin))
+  if (bag.wheelTimer) {
+    clearTimeout(bag.wheelTimer)
+  }
+  bag.wheelTimer = setTimeout(() => {
+    bag.wheelTimer = null
+    bag.latest.commitVp()
+  }, WHEEL_IDLE_MS)
 }
 
 function _useWinPointers(

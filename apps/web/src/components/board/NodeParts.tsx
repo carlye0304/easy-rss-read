@@ -171,9 +171,7 @@ export function InlineEditor({ init, onSave, onCancel }: InlineEditorProps): Rea
 
   const submit = (ev?: FormEvent): void => {
     ev?.preventDefault()
-    if (title.trim()) {
-      onSave({ title: title.trim(), note: note.trim(), tagColor: tone })
-    }
+    onSave({ title: title.trim(), note: note.trim(), tagColor: tone })
   }
 
   return (

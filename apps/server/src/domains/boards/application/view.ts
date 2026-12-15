@@ -33,10 +33,10 @@ export function readView(boardId: string): BoardView {
   return { board: mustBoard(boardId), nodes, edges: readEdges(boardId), articles }
 }
 
-// 收件区以外的节点按 parentId + sortOrder 重排成左→右的树，收件区节点保持不动
+// 收件区与自由定位节点以外的节点按 parentId + sortOrder 重排成左→右的树
 export function relayout(boardId: string, now: number): void {
   const items = readNodes(boardId)
-    .filter((node) => !node.inbox)
+    .filter((node) => !node.inbox && !node.free)
     .map((node): TreeItem => ({
       id: node.id,
       parentId: node.parentId,

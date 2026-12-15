@@ -22,7 +22,10 @@ export interface FlipIn {
 
 export interface FlipOut {
   readonly viewport: Viewport
+  readonly getVp: () => Viewport
   readonly setViewport: (next: Viewport, animMs?: number) => void
+  readonly liveVp: (next: Viewport) => void
+  readonly commitVp: () => void
   readonly panMs: number
   readonly canvasSize: Size
   readonly pulsedId: string | null
@@ -41,6 +44,7 @@ const HALF = 0.5
 const SCROLL_CENTER = 'center'
 const SCROLL_SMOOTH = 'smooth'
 const SCROLL_AUTO = 'auto'
+const TRANS_NONE = 'none'
 const ZERO_SIZE: Size = Object.freeze({ w: 0, h: 0 })
 
 export function useTreeFlip(input: FlipIn): FlipOut {
@@ -48,28 +52,20 @@ export function useTreeFlip(input: FlipIn): FlipOut {
   const [panMs, setPanMs] = useState(0)
   const [canvasSize, setCanvasSize] = useState<Size>(ZERO_SIZE)
   const [pulsedId, setPulsedId] = useState<string | null>(null)
+  const vpRef = useRef<Viewport>(INIT_VIEWPORT)
   const rectsRef = useRef<Map<string, DOMRect>>(new Map())
   const prevViewRef = useRef<SheetView>(input.view)
   const fitKeyRef = useRef('')
 
   const setViewport = useCallback((next: Viewport, animMs = 0): void => {
+    vpRef.current = next
     setPanMs(animMs)
     setVp(next)
   }, [])
-
-  const captureFlip = useCallback((): void => {
-    rectsRef.current = readNodeRects(input.worldRef.current)
-  }, [input.worldRef])
-
-  const fitNow = useCallback(
-    (animMs = 0): void => _fitCanvas(input, setViewport, animMs),
-    [input, setViewport],
-  )
-
-  const zoomStep = useCallback(
-    (zoomIn: boolean): void => _stepZoom(input.canvasRef.current, zoomIn, setPanMs, setVp),
-    [input.canvasRef],
-  )
+  const live = _useLiveVp(input.worldRef, vpRef, setPanMs, setVp)
+  const captureFlip = useCallback((): void => { rectsRef.current = readNodeRects(input.worldRef.current) }, [input.worldRef])
+  const fitNow = useCallback((animMs = 0): void => _fitCanvas(input, setViewport, animMs), [input, setViewport])
+  const zoomStep = useCallback((zoomIn: boolean): void => _stepZoom(input.canvasRef.current, vpRef, zoomIn, setViewport), [input.canvasRef, setViewport])
 
   _useCanvasSize(input.canvasRef, input.view, setCanvasSize)
   _useAutoFit(input, canvasSize, fitKeyRef, fitNow)
@@ -78,6 +74,7 @@ export function useTreeFlip(input: FlipIn): FlipOut {
 
   return {
     viewport,
+    ...live,
     setViewport,
     panMs,
     canvasSize,
@@ -88,15 +85,52 @@ export function useTreeFlip(input: FlipIn): FlipOut {
   }
 }
 
+function _useLiveVp(
+  worldRef: RefObject<HTMLDivElement | null>,
+  vpRef: RefObject<Viewport>,
+  setPanMs: (ms: number) => void,
+  setVp: (next: Viewport) => void,
+): Pick<FlipOut, 'getVp' | 'liveVp' | 'commitVp'> {
+  const rafRef = useRef(0)
+  const getVp = useCallback((): Viewport => vpRef.current, [vpRef])
+  const liveVp = useCallback((next: Viewport): void => {
+    vpRef.current = next
+    if (rafRef.current) {
+      return
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0
+      _applyWorld(worldRef.current, vpRef.current)
+    })
+  }, [worldRef, vpRef])
+  const commitVp = useCallback((): void => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+    _applyWorld(worldRef.current, vpRef.current)
+    setPanMs(0)
+    setVp(vpRef.current)
+  }, [worldRef, vpRef, setPanMs, setVp])
+  return { getVp, liveVp, commitVp }
+}
+
+function _applyWorld(el: HTMLDivElement | null, cur: Viewport): void {
+  if (!el) {
+    return
+  }
+  el.style.transition = TRANS_NONE
+  el.style.transform = `translate3d(${String(cur.x)}px, ${String(cur.y)}px, 0) scale(${String(cur.scale)})`
+}
+
 function _stepZoom(
   el: HTMLDivElement | null,
+  vpRef: RefObject<Viewport>,
   zoomIn: boolean,
-  setPanMs: (ms: number) => void,
-  setVp: (fn: (prev: Viewport) => Viewport) => void,
+  setViewport: (next: Viewport, animMs?: number) => void,
 ): void {
   const origin = { x: (el?.clientWidth ?? 0) * HALF, y: (el?.clientHeight ?? 0) * HALF }
-  setPanMs(ZOOM_MS)
-  setVp((prev) => zoomAround(prev, zoomIn ? ZOOM_IN_K : ZOOM_OUT_K, origin))
+  setViewport(zoomAround(vpRef.current, zoomIn ? ZOOM_IN_K : ZOOM_OUT_K, origin), ZOOM_MS)
 }
 
 function _fitCanvas(
@@ -135,6 +169,7 @@ function _useCanvasSize(
   }, [canvasRef, view, onSize])
 }
 
+// 仅切换画板或聚焦分支时自动 Fit，避免首次手绘图形后视口突然跳动
 function _useAutoFit(
   input: FlipIn,
   canvasSize: Size,
@@ -145,21 +180,12 @@ function _useAutoFit(
     if (input.view !== SHEET_VIEW.MAP || canvasSize.w <= 0 || canvasSize.h <= 0) {
       return
     }
-    const key = `${input.boardId ?? ''}:${input.focusId ?? ''}:${String(input.layout.items.length === 0)}`
+    const key = `${input.boardId ?? ''}:${input.focusId ?? ''}`
     if (fitKeyRef.current !== key) {
       fitKeyRef.current = key
       fitNow(0)
     }
-  }, [
-    input.boardId,
-    input.focusId,
-    input.view,
-    input.layout.items.length,
-    canvasSize.w,
-    canvasSize.h,
-    fitKeyRef,
-    fitNow,
-  ])
+  }, [input.boardId, input.focusId, input.view, canvasSize.w, canvasSize.h, fitKeyRef, fitNow])
 }
 
 function _useFlipEffect(
