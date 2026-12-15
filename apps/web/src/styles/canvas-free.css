@@ -278,6 +278,59 @@
   border-radius: 50%;
 }
 
+/* 7. 全屏双栏沉浸学习：默认隐去画布顶部与底部工具条，悬停边缘按需浮现 */
+.shell[data-focus-mode] .board-sheet .board-tools {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 12px 20px 8px;
+  opacity: 0;
+  transform: translateY(-12px);
+  pointer-events: none;
+  transition: opacity var(--t2), transform var(--t2) var(--ease-out), top var(--t2) var(--ease-out);
+}
+
+.shell[data-focus-mode] .board-sheet .canvas-dock {
+  top: auto;
+  bottom: 18px;
+  opacity: 0;
+  transform: translate(-50%, 14px);
+  pointer-events: none;
+  transition: opacity var(--t2), transform var(--t2) var(--ease-out);
+}
+
+.shell[data-focus-mode] .board-sheet .board-zoom {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity var(--t2), transform var(--t2) var(--ease-out);
+}
+
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .board-tools {
+  top: var(--bar);
+}
+
+.shell[data-focus-mode] .board-sheet[data-edge-top] .board-tools,
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .board-tools {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.shell[data-focus-mode] .board-sheet[data-edge-bot] .canvas-dock,
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .canvas-dock {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.shell[data-focus-mode] .board-sheet[data-edge-bot] .board-zoom {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
 .dock-swatch {
   display: block;
   width: 12px;

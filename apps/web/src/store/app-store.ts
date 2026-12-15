@@ -154,7 +154,8 @@ export function flipMapSide(): void {
 }
 
 export function toggleFocus(): void {
-  appStore.set({ focusMode: !appStore.get().focusMode, panel: PANEL.NONE })
+  const next = !appStore.get().focusMode
+  appStore.set({ focusMode: next, panel: PANEL.NONE })
 }
 
 export function exitFocus(): void {

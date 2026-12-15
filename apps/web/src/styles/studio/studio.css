@@ -12,7 +12,33 @@
 }
 
 .shell[data-focus-mode] .studio-top {
-  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-pop);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--t2) var(--ease-out), opacity var(--t2);
+}
+
+.shell[data-focus-mode] .studio[data-focus-bar] .studio-top {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.shell[data-focus-mode] .cmd-dock[data-mode='orb'] {
+  opacity: .2;
+  transition: opacity var(--t1);
+}
+
+.shell[data-focus-mode] .cmd-dock[data-mode='orb']:hover {
+  opacity: 1;
 }
 
 .focus-exit {

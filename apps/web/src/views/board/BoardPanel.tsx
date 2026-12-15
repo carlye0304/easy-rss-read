@@ -1,4 +1,5 @@
-import type { ReactElement } from 'react'
+import { useState } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { BatchBar } from '@/components/board/BatchBar'
 import { DragOverlay } from '@/components/board/DragOverlay'
 import { MapStage } from '@/components/board/MapStage'
@@ -17,10 +18,22 @@ export interface BoardPanelProps {
 
 const DEFAULT_TITLE = 'Tree'
 const FIT_MS = 200
+const EDGE_PX = 72
 
 export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
   const model = useBoardPanel()
   const { data, drag } = model
+  const [edgeTop, setEdgeTop] = useState(false)
+  const [edgeBot, setEdgeBot] = useState(false)
+
+  const onMove = (ev: ReactPointerEvent<HTMLDivElement>): void => {
+    const rect = ev.currentTarget.getBoundingClientRect()
+    const relY = ev.clientY - rect.top
+    const nearTop = relY <= EDGE_PX
+    const nearBot = rect.height - relY <= EDGE_PX
+    if (nearTop !== edgeTop) { setEdgeTop(nearTop) }
+    if (nearBot !== edgeBot) { setEdgeBot(nearBot) }
+  }
 
   return (
     <div
@@ -28,8 +41,15 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
       className="board-sheet"
       data-style={data.canvasStyle}
       data-compact={compact || undefined}
+      data-edge-top={edgeTop || undefined}
+      data-edge-bot={edgeBot || undefined}
       aria-label={data.title || DEFAULT_TITLE}
       onKeyDown={model.onSheetKey}
+      onPointerMove={onMove}
+      onPointerLeave={() => {
+        setEdgeTop(false)
+        setEdgeBot(false)
+      }}
     >
       <SheetTools
         view={data.viewMode}

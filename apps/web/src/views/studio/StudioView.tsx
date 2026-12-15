@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { Minimize2 } from 'lucide-react'
 import { ArtPicker } from '@/components/studio/ArtPicker'
@@ -31,6 +31,8 @@ const DRAG_TAP_PX = 5
 const DETENT_FULL = 'full'
 const DETENT_HALF = 'half'
 const DETENT_PEEK = 'peek'
+const REVEAL_Y_PX = 18
+const KEEP_Y_PX = 160
 
 export function StudioView({
   isMobile,
@@ -41,20 +43,18 @@ export function StudioView({
 }: StudioViewProps): ReactElement {
   const model = useStudio()
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const focus = model.app.focusMode
+  const bar = _useFocusBar(focus, studioAct.isTypeOpen(model.app.panel))
+
   return (
-    <section className="studio room-enter" aria-label="Study studio">
+    <section
+      className="studio room-enter"
+      aria-label="Study studio"
+      data-focus-bar={bar.showTop || undefined}
+      onPointerMove={bar.onMove}
+    >
       <StudioTop model={model} />
-      {model.app.focusMode ? (
-        <button
-          type="button"
-          className="focus-exit"
-          aria-label="Exit immersive focus"
-          title="Esc / F"
-          onClick={studioAct.exitFocus}
-        >
-          <Minimize2 size={16} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      ) : null}
+      {focus && !bar.showTop ? <FocusExitBtn /> : null}
       {model.pickerOpen ? (
         <ArtPicker
           articles={model.feeds.articles}
@@ -63,9 +63,7 @@ export function StudioView({
           onClose={() => { model.setPickerOpen(false) }}
         />
       ) : null}
-      {model.briefMode ? (
-        briefPane
-      ) : (
+      {model.briefMode ? briefPane : (
         <>
           <StudioStage
             model={model}
@@ -79,6 +77,38 @@ export function StudioView({
       )}
     </section>
   )
+}
+
+function FocusExitBtn(): ReactElement {
+  return (
+    <button
+      type="button"
+      className="focus-exit"
+      aria-label="Exit immersive focus"
+      title="Esc / F"
+      onClick={studioAct.exitFocus}
+    >
+      <Minimize2 size={16} strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  )
+}
+
+function _useFocusBar(
+  focus: boolean,
+  typeOpen: boolean,
+): { readonly showTop: boolean; readonly onMove: (ev: PointerEvent<HTMLElement>) => void } {
+  const [barShown, setBarShown] = useState(false)
+  const onMove = (ev: PointerEvent<HTMLElement>): void => {
+    if (!focus) {
+      return
+    }
+    if (ev.clientY <= REVEAL_Y_PX) {
+      setBarShown(true)
+    } else if (barShown && ev.clientY > KEEP_Y_PX) {
+      setBarShown(false)
+    }
+  }
+  return { showTop: !focus || barShown || typeOpen, onMove }
 }
 
 function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {

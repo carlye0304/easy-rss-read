@@ -26,6 +26,7 @@ const KEY_EQUAL = '='
 const KEY_MINUS = '-'
 const KEY_ZERO = '0'
 const KEY_R = 'r'
+const KEY_F = 'f'
 const EVT_KEY = 'keydown'
 const SHEET_SEL = '.studio-sheet'
 
@@ -56,7 +57,6 @@ const READ_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
   s: () => { _runTarget((t) => { void toggleCardAt(t.sid, t.word) }) },
   m: () => { _runTarget((t) => { void toggleExcerptAt(t.pid, t.sid) }) },
   p: () => { _runTarget((t) => { speak(t.word ?? t.text) }) },
-  f: () => { toggleFocus() },
   '\\': () => { toggleMap() },
 })
 
@@ -107,7 +107,15 @@ function _roomKey(ev: KeyboardEvent, room: Room): void {
     _runAlt(ev)
     return
   }
-  if (room === ROOM.STUDIO && !_inBoardSheet(ev.target)) {
+  if (room !== ROOM.STUDIO) {
+    return
+  }
+  if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === KEY_F) {
+    ev.preventDefault()
+    toggleFocus()
+    return
+  }
+  if (!_inBoardSheet(ev.target)) {
     _handleReadKey(ev)
   }
 }

@@ -5,6 +5,7 @@ import { resolveTheme } from '@/domain/theme'
 import {
   PANEL,
   closePanel,
+  exitFocus,
   initRoute,
   loadPrefs,
   openSettings,
@@ -31,6 +32,7 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
 const EVT_RESIZE = 'resize'
 const EVT_VIS = 'visibilitychange'
 const EVT_CHANGE = 'change'
+const EVT_FS = 'fullscreenchange'
 const PROP_SIZE = '--size'
 const PROP_MEASURE = '--measure'
 const THEME_QUERY_KEY = 'theme'
@@ -57,6 +59,7 @@ export function useShell(): ShellModel {
   const [keysOpen, setKeysOpen] = useState(false)
 
   _useBootEffect()
+  _useFocusEffect(app.focusMode)
   _useThemeEffect(app.prefs.theme, app.prefs.font, app.prefs.fontSize, app.prefs.readerWidth)
   useGlobalKeys(keysOpen, setKeysOpen)
 
@@ -121,11 +124,18 @@ function _useBootEffect(): void {
         void runSync()
       }
     }
+    const onFs = (): void => {
+      if (!document.fullscreenElement) {
+        exitFocus()
+      }
+    }
     document.addEventListener(EVT_VIS, onVis)
+    document.addEventListener(EVT_FS, onFs)
     return () => {
       stopRoute()
       clearInterval(timer)
       document.removeEventListener(EVT_VIS, onVis)
+      document.removeEventListener(EVT_FS, onFs)
     }
   }, [])
 }
@@ -159,4 +169,16 @@ function _useThemeEffect(
     root.style.setProperty(PROP_SIZE, `${String(fontSize)}px`)
     root.style.setProperty(PROP_MEASURE, `${String(readerWidth)}px`)
   }, [theme, font, fontSize, readerWidth, sysDark])
+}
+
+function _useFocusEffect(focusMode: boolean): void {
+  useEffect(() => {
+    if (focusMode && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen().catch(() => undefined)
+      return
+    }
+    if (!focusMode && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined)
+    }
+  }, [focusMode])
 }
