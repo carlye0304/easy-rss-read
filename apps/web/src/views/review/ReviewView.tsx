@@ -1,263 +1,145 @@
-import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactElement, RefObject } from 'react'
-import { SRS_GRADE, VIEW_MODE } from '@easy-rss/shared'
-import type { Card, CardStats, SrsGrade } from '@easy-rss/shared'
-import { GradeDots } from '@/components/review/GradeDots'
-import { ReviewCard } from '@/components/review/ReviewCard'
-import { ReviewDone, ReviewEmpty } from '@/components/review/ReviewStates'
-import { REVIEW_STAGE, reviewPct, reviewStage } from '@/domain/review'
-import type { DragPose, ReviewStage } from '@/domain/review'
-import { PANEL, openSource, setMode, useApp } from '@/store/app-store'
-import { loadReview, sendGrade, shiftQueue, useReview } from '@/store/review-store'
-import { speak } from '@/util/speech'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import type { Card, SrsGrade } from '@easy-rss/shared'
+import { PeekDrawer } from '@/components/review/PeekDrawer'
+import { ReviewHeader } from '@/components/review/ReviewHeader'
+import { PANEL, closeReview, openSource, setDeck, useApp } from '@/store/app-store'
+import { loadBoards, useBoard } from '@/store/board-store'
+import {
+  closePeek,
+  endSession,
+  loadDeck,
+  rateCurrent,
+  revealCard,
+  togglePeek,
+  undoLastRate,
+  useReview,
+} from '@/store/review-store'
+import type { ReviewSnap } from '@/store/review-store'
+import { ReviewStage } from '@/views/review/ReviewStage'
+import { flyOutCard, promoteStack } from '@/views/review/cardFlight'
 import { useReviewKeys } from '@/views/review/useReviewKeys'
+import '@/styles/review.css'
 
-const FLY_MS = 180
-const MAX_TINT_PCT = 6
-const REDUCED_QUERY = '(prefers-reduced-motion: reduce)'
-const MOBILE_W = 768
-const PAD_MOBILE = 110
-const PAD_DESKTOP = 24
-const RATES_SEL = '.review-rates'
-const SMOOTH = 'smooth'
-const AUTO_SCROLL = 'auto'
-
-interface FlyItem {
-  readonly id: string
-  readonly grade: SrsGrade
-}
-
-interface DragItem {
-  readonly id: string
-  readonly pose: DragPose
-}
-
-interface DeckAct {
-  readonly card: Card | null
-  readonly flipped: boolean
-  readonly flyGrade: SrsGrade | null
-  readonly dragPose: DragPose | null
-  readonly onGrade: (grade: SrsGrade) => void
-  readonly onCardTap: () => void
-  readonly onOrigin: () => void
-  readonly onDrag: (pose: DragPose | null) => void
-}
+const PEEK_TRIG_SEL = '[data-act="peek"]'
 
 export function ReviewView(): ReactElement {
-  const { route, prefs, panel } = useApp()
-  const { stats, queue, loaded } = useReview()
-  const rootRef = useRef<HTMLElement | null>(null)
-  const isReview = route.mode === VIEW_MODE.REVIEW
-  const card = queue[0] ?? null
-  const deck = useDeckState(card, rootRef)
+  const app = useApp()
+  const { boards } = useBoard()
+  const rev = useReview()
+  const deckId = app.route.boardId
+  const card = rev.queue[0] ?? null
+  const stackRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
+  const onGrade = useGradeFlow(card, rev, stackRef, cardRef)
 
-  useEffect(() => {
-    void loadReview(isReview ? route.cardId : null)
-  }, [isReview, route.cardId])
-
-  useAutoSpeak(isReview, prefs.autoSpeak, card)
-
-  useReviewKeys({
-    active: isReview && panel === PANEL.NONE,
-    hasCard: card !== null,
-    flipped: deck.flipped,
-    locked: deck.flyGrade !== null,
-    onSpace: deck.onCardTap,
-    onGrade: deck.onGrade,
-    onSpeak: () => _speakCard(card),
-    onOrigin: deck.onOrigin,
-  })
-
-  const stage = reviewStage(loaded, stats, queue.length)
-  const pct = reviewPct(stats, queue.length)
+  useReviewBoot(deckId, boards.length === 0)
+  useBindKeys(app.panel === PANEL.NONE, card, rev, onGrade)
 
   return (
-    <section
-      ref={rootRef}
-      className="review"
-      aria-label="Review"
-      data-tint={deck.dragPose?.grade}
-      style={_tintStyle(deck.dragPose)}
-    >
-      <div className="review-bar" style={{ width: `${String(pct)}%` }} aria-hidden="true" />
-      <ReviewBody
-        stage={stage}
-        stats={stats}
-        deck={deck}
+    <section className="review-room" aria-label="Review" data-peeking={rev.peekOpen || undefined}>
+      <ReviewHeader
+        boards={boards}
+        deckId={deckId}
+        doneCount={rev.doneCount}
+        baseTotal={rev.baseTotal}
+        undoSeq={rev.lastUndo?.seq ?? null}
+        onClose={closeReview}
+        onDeck={setDeck}
+        onUndo={undoLastRate}
+      />
+      <ReviewStage
+        rev={rev}
+        card={card}
+        stackRef={stackRef}
+        cardRef={cardRef}
+        onReveal={revealCard}
+        onTogglePeek={togglePeek}
+        onGrade={onGrade}
+      />
+      <PeekDrawer
+        open={rev.peekOpen}
+        card={card}
+        peek={card ? (rev.peeks[card.id] ?? null) : null}
+        onClose={_dismissPeek}
+        onOrigin={() => _jumpOrigin(card)}
       />
     </section>
   )
 }
 
-interface ReviewBodyProps {
-  readonly stage: ReviewStage
-  readonly stats: CardStats | null
-  readonly deck: DeckAct
-}
-
-function ReviewBody({ stage, stats, deck }: ReviewBodyProps): ReactElement | null {
-  if (stage === REVIEW_STAGE.CARD && deck.card) {
-    const { card } = deck
-    return (
-      <div className="review-deck">
-        <ReviewCard
-          key={card.id}
-          card={card}
-          flipped={deck.flipped}
-          flyGrade={deck.flyGrade}
-          onCardTap={deck.onCardTap}
-          onGrade={deck.onGrade}
-          onOrigin={deck.onOrigin}
-          onSpeak={() => speak(card.text)}
-          onDrag={deck.onDrag}
-        />
-        <GradeDots
-          visible={deck.flipped}
-          next={card.next}
-          active={deck.dragPose?.grade ?? deck.flyGrade}
-          disabled={!deck.flipped || deck.flyGrade !== null}
-          onGrade={deck.onGrade}
-        />
-      </div>
-    )
-  }
-  if (stage === REVIEW_STAGE.DONE) {
-    return <ReviewDone nextDueAt={stats?.nextDueAt ?? null} now={Date.now()} />
-  }
-  if (stage === REVIEW_STAGE.EMPTY) {
-    return <ReviewEmpty onRead={() => setMode(VIEW_MODE.READ)} />
-  }
-  return null
-}
-
-function useDeckState(card: Card | null, rootRef: RefObject<HTMLElement | null>): DeckAct {
-  const [flipId, setFlipId] = useState<string | null>(null)
-  const [fly, setFly] = useState<FlyItem | null>(null)
-  const [drag, setDrag] = useState<DragItem | null>(null)
-
-  const flipped = _matchesId(card, flipId)
-  const flyGrade = _pickFly(card, fly)
-  const dragPose = _pickDrag(card, drag)
-
-  const onGrade = (grade: SrsGrade): void => {
-    if (!card || !flipped || flyGrade !== null) {
-      return
-    }
-    setFly({ id: card.id, grade })
-    setDrag(null)
-    void _completeGrade(card.id, grade, rootRef.current, () => setFly(null))
-  }
-
-  const onCardTap = (): void => {
-    if (!card || flyGrade !== null) {
-      return
-    }
-    if (flipped) {
-      onGrade(SRS_GRADE.GOOD)
-      return
-    }
-    setFlipId(card.id)
-    _revealRates(rootRef.current)
-  }
-
-  return {
-    card,
-    flipped,
-    flyGrade,
-    dragPose,
-    onGrade,
-    onCardTap,
-    onOrigin: () => _jumpOrigin(card),
-    onDrag: (pose) => setDrag(card && pose ? { id: card.id, pose } : null),
-  }
-}
-
-function useAutoSpeak(active: boolean, autoSpeak: boolean, card: Card | null): void {
+function useGradeFlow(
+  card: Card | null,
+  rev: ReviewSnap,
+  stackRef: RefObject<HTMLDivElement | null>,
+  cardRef: RefObject<HTMLElement | null>,
+): (grade: SrsGrade) => void {
+  const promoteRef = useRef(false)
   const cardId = card?.id ?? null
-  const text = card?.text ?? ''
-  useEffect(() => {
-    if (active && autoSpeak && cardId && text) {
-      speak(text)
+
+  useLayoutEffect(() => {
+    if (!promoteRef.current) {
+      return
     }
-  }, [active, autoSpeak, cardId, text])
-}
+    promoteRef.current = false
+    if (cardId) {
+      promoteStack(stackRef.current)
+    }
+  }, [cardId, stackRef])
 
-function _matchesId(card: Card | null, id: string | null): boolean {
-  return card !== null && id === card.id
-}
-
-function _pickFly(card: Card | null, fly: FlyItem | null): SrsGrade | null {
-  return card !== null && fly?.id === card.id ? fly.grade : null
-}
-
-function _pickDrag(card: Card | null, drag: DragItem | null): DragPose | null {
-  return card !== null && drag?.id === card.id ? drag.pose : null
-}
-
-function _speakCard(card: Card | null): void {
-  if (card) {
-    speak(card.text)
+  return (grade: SrsGrade): void => {
+    if (!card || !rev.revealed) {
+      return
+    }
+    flyOutCard(cardRef.current, grade)
+    promoteRef.current = true
+    rateCurrent(grade)
   }
+}
+
+function useBindKeys(
+  active: boolean,
+  card: Card | null,
+  rev: ReviewSnap,
+  onGrade: (grade: SrsGrade) => void,
+): void {
+  useReviewKeys({
+    active,
+    hasCard: card !== null,
+    revealed: rev.revealed,
+    peekOpen: rev.peekOpen,
+    canUndo: rev.lastUndo !== null,
+    onReveal: revealCard,
+    onGrade,
+    onUndo: undoLastRate,
+    onClosePeek: _dismissPeek,
+    onCloseReview: closeReview,
+  })
+}
+
+function useReviewBoot(deckId: string | null, needBoards: boolean): void {
+  useEffect(() => {
+    if (needBoards) {
+      void loadBoards()
+    }
+  }, [needBoards])
+
+  useEffect(() => {
+    void loadDeck(deckId)
+  }, [deckId])
+
+  useEffect(() => () => {
+    endSession()
+  }, [])
+}
+
+function _dismissPeek(): void {
+  closePeek()
+  document.querySelector<HTMLElement>(PEEK_TRIG_SEL)?.focus({ preventScroll: true })
 }
 
 function _jumpOrigin(card: Card | null): void {
   if (card?.articleId) {
     openSource({ articleId: card.articleId, pid: card.pid, sid: card.sid })
   }
-}
-
-async function _completeGrade(
-  id: string,
-  grade: SrsGrade,
-  root: HTMLElement | null,
-  onClear: () => void,
-): Promise<void> {
-  try {
-    await Promise.all([sendGrade(id, grade), _wait(_flyDuration())])
-    shiftQueue(id)
-    if (root) {
-      root.scrollTop = 0
-    }
-  } finally {
-    onClear()
-  }
-}
-
-function _flyDuration(): number {
-  return _isReduced() ? 0 : FLY_MS
-}
-
-function _isReduced(): boolean {
-  return window.matchMedia(REDUCED_QUERY).matches
-}
-
-function _wait(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-function _revealRates(root: HTMLElement | null): void {
-  if (!root) {
-    return
-  }
-  requestAnimationFrame(() => {
-    const bar = root.querySelector(RATES_SEL)
-    if (!bar) {
-      return
-    }
-    const pad = window.innerWidth < MOBILE_W ? PAD_MOBILE : PAD_DESKTOP
-    const over = bar.getBoundingClientRect().bottom + pad - window.innerHeight
-    if (over > 0) {
-      root.scrollBy({ top: over, behavior: _isReduced() ? AUTO_SCROLL : SMOOTH })
-    }
-  })
-}
-
-function _tintStyle(pose: DragPose | null): CSSProperties | undefined {
-  if (!pose) {
-    return undefined
-  }
-  const pct = `${String(Math.round(pose.ratio * MAX_TINT_PCT))}%`
-  return { '--tint-pct': pct } as CSSProperties
 }

@@ -1,4 +1,4 @@
-import type { ArtDetail, LookupRes, Para, ParaTrans, ViewMode } from '@easy-rss/shared'
+import type { ArtDetail, LookupRes, Para, ParaTrans } from '@easy-rss/shared'
 import { fetchArticle, patchArticle } from '@/api/feeds'
 import { cleanArticle, translate } from '@/api/study'
 import { isProseKind } from '@/domain/words'
@@ -7,7 +7,7 @@ import { createStore, useStore } from '@/store/core'
 import { syncArticleItem } from '@/store/feed-store'
 
 const POS_DELAY_MS = 2000
-const BUMP_MS = 450
+const SWEEP_MS = 320
 
 export interface BubbleBox {
   readonly top: number
@@ -38,7 +38,9 @@ export interface ReaderSnap {
   readonly hoverSid: string | null
   readonly focusSid: string | null
   readonly pulseSid: string | null
-  readonly bump: ViewMode | null
+  readonly pulseAt: number
+  readonly sweepSid: string | null
+  readonly cardBump: number
 }
 
 export const readerStore = createStore<ReaderSnap>({
@@ -53,11 +55,13 @@ export const readerStore = createStore<ReaderSnap>({
   hoverSid: null,
   focusSid: null,
   pulseSid: null,
-  bump: null,
+  pulseAt: 0,
+  sweepSid: null,
+  cardBump: 0,
 })
 
 let posTimer: ReturnType<typeof setTimeout> | undefined
-let bumpTimer: ReturnType<typeof setTimeout> | undefined
+let sweepTimer: ReturnType<typeof setTimeout> | undefined
 let loadSeq = 0
 
 export function useReader(): ReaderSnap {
@@ -69,16 +73,24 @@ export function activeParas(detail: ArtDetail): readonly Para[] {
 }
 
 export async function openDetail(articleId: string, pulseSid: string | null): Promise<void> {
+  const cur = readerStore.get()
+  if (cur.detail?.id === articleId) {
+    if (pulseSid) {
+      readerStore.set({ pulseSid, pulseAt: cur.pulseAt + 1, look: null })
+    }
+    return
+  }
   loadSeq += 1
   const seq = loadSeq
   readerStore.set({
-    loading: readerStore.get().detail?.id !== articleId,
+    loading: true,
     look: null,
     cleanReady: false,
     transMap: {},
     sentPin: {},
     transErr: false,
     pulseSid,
+    pulseAt: pulseSid ? cur.pulseAt + 1 : cur.pulseAt,
   })
   try {
     const detail = await fetchArticle(articleId)
@@ -223,12 +235,16 @@ export function clearPulse(): void {
   readerStore.set({ pulseSid: null })
 }
 
-export function flashTab(mode: ViewMode): void {
-  clearTimeout(bumpTimer)
-  readerStore.set({ bump: mode })
-  bumpTimer = setTimeout(() => {
-    readerStore.set({ bump: null })
-  }, BUMP_MS)
+export function flashSweep(sid: string): void {
+  clearTimeout(sweepTimer)
+  readerStore.set({ sweepSid: sid })
+  sweepTimer = setTimeout(() => {
+    readerStore.set({ sweepSid: null })
+  }, SWEEP_MS)
+}
+
+export function bumpCardBadge(): void {
+  readerStore.set({ cardBump: readerStore.get().cardBump + 1 })
 }
 
 function _findCachedSent(pid: string, sid: string): string | null {

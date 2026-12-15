@@ -1,20 +1,25 @@
 import { z } from 'zod'
-import { NODE_KIND } from '@easy-rss/shared'
-import type { Anchor, ExcerptMark, MapNode } from '@easy-rss/shared'
+import { NODE_KIND, mergedSchema } from '@easy-rss/shared'
+import type { Anchor, ExcerptMark, MapNode, MergedItem } from '@easy-rss/shared'
 import { db } from '@/infra/db'
 
 const COLS = `id, board_id, kind, text, summary, color, article_id, pid, sid, source_id,
-  title, x, y, card_id, inbox, created_at, updated_at`
+  title, x, y, card_id, inbox, created_at, updated_at, parent_id, sort_order, collapsed,
+  card_title, note, tag_color, is_frame, extra_json`
 
 const INSERT_SQL = `INSERT INTO map_nodes (${COLS}) VALUES (
   @id, @boardId, @kind, @text, @summary, @color, @articleId, @pid, @sid, @sourceId,
-  @title, @x, @y, @cardId, @inbox, @createdAt, @updatedAt)`
+  @title, @x, @y, @cardId, @inbox, @createdAt, @updatedAt, @parentId, @sortOrder, @collapsed,
+  @cardTitle, @note, @tagColor, @isFrame, @extraJson)`
 const UPDATE_SQL = `UPDATE map_nodes SET text = @text, summary = @summary, color = @color,
-  x = @x, y = @y, card_id = @cardId, inbox = @inbox, updated_at = @updatedAt WHERE id = @id`
+  x = @x, y = @y, card_id = @cardId, inbox = @inbox, updated_at = @updatedAt,
+  parent_id = @parentId, sort_order = @sortOrder, collapsed = @collapsed, card_title = @cardTitle,
+  note = @note, tag_color = @tagColor, is_frame = @isFrame, extra_json = @extraJson WHERE id = @id`
 const DELETE_SQL = 'DELETE FROM map_nodes WHERE id = ?'
 const UNLINK_SQL = 'UPDATE map_nodes SET card_id = NULL, updated_at = ? WHERE card_id = ?'
 const BY_ID_SQL = `SELECT ${COLS} FROM map_nodes WHERE board_id = ? AND id = ?`
 const LIST_SQL = `SELECT ${COLS} FROM map_nodes WHERE board_id = ? ORDER BY created_at, rowid`
+const EMPTY_LIST = '[]'
 const ANCHOR_SQL = `SELECT ${COLS} FROM map_nodes
   WHERE board_id = ? AND article_id = ? AND pid = ? AND sid IS ? LIMIT 1`
 const INBOX_SQL = 'SELECT COUNT(*) AS n FROM map_nodes WHERE board_id = ? AND inbox = 1'
@@ -40,7 +45,17 @@ const rowSchema = z.object({
   inbox: z.number(),
   created_at: z.number(),
   updated_at: z.number(),
+  parent_id: z.string().nullable(),
+  sort_order: z.number(),
+  collapsed: z.number(),
+  card_title: z.string(),
+  note: z.string(),
+  tag_color: z.string(),
+  is_frame: z.number(),
+  extra_json: z.string(),
 })
+
+const extrasSchema = z.array(mergedSchema)
 
 const markSchema = z.object({
   pid: z.string(),
@@ -125,6 +140,14 @@ function _toParams(node: MapNode): Record<string, string | number | null> {
     inbox: node.inbox ? 1 : 0,
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
+    parentId: node.parentId,
+    sortOrder: node.sortOrder,
+    collapsed: node.collapsed ? 1 : 0,
+    cardTitle: node.cardTitle,
+    note: node.note,
+    tagColor: node.tagColor,
+    isFrame: node.isFrame ? 1 : 0,
+    extraJson: JSON.stringify(node.extras),
   }
 }
 
@@ -143,8 +166,26 @@ function _toNode(row: NodeRow): MapNode {
     y: row.y,
     cardId: row.card_id,
     inbox: row.inbox === 1,
+    parentId: row.parent_id,
+    sortOrder: row.sort_order,
+    collapsed: row.collapsed === 1,
+    cardTitle: row.card_title,
+    note: row.note,
+    tagColor: row.tag_color,
+    isFrame: row.is_frame === 1,
+    extras: _toExtras(row.extra_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  }
+}
+
+// 附加摘录列损坏时按空列表处理，不影响整张画板读取
+function _toExtras(json: string): MergedItem[] {
+  try {
+    const parsed = extrasSchema.safeParse(JSON.parse(json || EMPTY_LIST))
+    return parsed.success ? parsed.data : []
+  } catch {
+    return []
   }
 }
 

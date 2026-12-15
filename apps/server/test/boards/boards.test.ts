@@ -10,16 +10,8 @@ import {
   layoutBoard,
   listBoards,
 } from '@/domains/boards/application/boards'
-import {
-  addEdge,
-  addNode,
-  dropEdge,
-  dropNode,
-  editNode,
-  getNode,
-  linkCard,
-  unlinkCard,
-} from '@/domains/boards/application/nodes'
+import { addEdge, dropEdge, dropNode } from '@/domains/boards/application/moves'
+import { addNode, editNode, getNode, linkCard, unlinkCard } from '@/domains/boards/application/nodes'
 import type { NodeDraft } from '@/domains/boards/application/nodes'
 import { closeDb } from '@/infra/db'
 
@@ -157,18 +149,20 @@ describe('boards application', () => {
     expect(r?.y).toBeLessThanOrEqual(Math.max(a?.y ?? 0, b?.y ?? 0))
   })
 
-  it('survives child cycles and re-parents a node on a new child edge', () => {
+  it('rejects child cycles and re-parents a node on a new child edge', () => {
     const board = ensureBoard(null, NOW)
     const a = addNode(board.id, topic('A', { x: 0, y: 0 }), NOW).node
     const b = addNode(board.id, topic('B', { x: 0, y: 0 }), NOW).node
     addEdge(board.id, { from: a.id, to: b.id }, NOW)
-    addEdge(board.id, { from: b.id, to: a.id }, NOW)
+    expect(() => addEdge(board.id, { from: b.id, to: a.id }, NOW)).toThrow()
+    expect(getNode(board.id, b.id).parentId).toBe(a.id)
     const view = layoutBoard(board.id, NOW)
     expect(view.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true)
     const c = addNode(board.id, topic('C', { x: 0, y: 0 }), NOW).node
     addEdge(board.id, { from: c.id, to: b.id }, NOW)
     const parents = getBoard(board.id).edges.filter((edge) => edge.to === b.id)
     expect(parents.map((edge) => edge.from)).toEqual([c.id])
+    expect(getNode(board.id, b.id)).toMatchObject({ parentId: c.id, sortOrder: 0 })
   })
 
   it('links a card to a node and reports excerpt marks with board color', () => {

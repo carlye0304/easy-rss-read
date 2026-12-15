@@ -1,6 +1,7 @@
 import {
   cardDropSchema,
   cardListSchema,
+  cardPeekSchema,
   cardSavedSchema,
   cleanOutSchema,
   lookupResSchema,
@@ -11,6 +12,7 @@ import type {
   CardDrop,
   CardIn,
   CardList,
+  CardPeek,
   CardSaved,
   CleanOut,
   LookupIn,
@@ -53,8 +55,26 @@ export async function lookupWord(input: LookupIn): Promise<LookupRes> {
   })
 }
 
-export async function fetchCards(due: boolean): Promise<CardList> {
-  return request(withQuery(CARDS_URL, { due: due ? DUE_FLAG : undefined }), cardListSchema)
+export interface CardFilter {
+  readonly due: boolean
+  readonly boardId?: string | null
+}
+
+// boardId 省略 = 全部卡组；给了则只取该学习集的卡
+export async function fetchCards(filter: CardFilter): Promise<CardList> {
+  const query = {
+    due: filter.due ? DUE_FLAG : undefined,
+    boardId: filter.boardId ?? undefined,
+  }
+  return request(withQuery(CARDS_URL, query), cardListSchema)
+}
+
+export async function undoGrade(id: string): Promise<ReviewOut> {
+  return request(`${CARDS_URL}/${seg(id)}/undo`, reviewOutSchema, { method: HTTP.POST })
+}
+
+export async function fetchPeek(id: string): Promise<CardPeek> {
+  return request(`${CARDS_URL}/${seg(id)}/context`, cardPeekSchema)
 }
 
 export async function saveCard(input: CardIn): Promise<CardSaved> {

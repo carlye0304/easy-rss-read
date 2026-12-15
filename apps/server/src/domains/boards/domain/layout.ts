@@ -3,9 +3,13 @@ export interface Spot {
   y: number
 }
 
-export interface TreeLink {
-  from: string
-  to: string
+// 参与排版的树节点：order = 同级排序号；collapsed 的后代不占位置；frame 四周多留外框间距
+export interface TreeItem {
+  id: string
+  parentId: string | null
+  order: number
+  collapsed: boolean
+  frame: boolean
 }
 
 // 收件区在画板左上角；整理后的树从收件区右侧开始向右展开
@@ -18,12 +22,14 @@ const TREE_X = 480
 const TREE_Y = 40
 const COL_W = 320
 const ROW_H = 180
+const FRAME_PAD = 48
 const HALF = 2
 
 interface Walk {
-  kids: Map<string, string[]>
+  kids: Map<string, TreeItem[]>
   spots: Map<string, Spot>
-  row: number
+  seen: Set<string>
+  y: number
 }
 
 // 收件区卡堆：每张往下错开 24px，左右交替错开 24px（前端再配 ±6° 交错旋转）
@@ -35,57 +41,77 @@ export function inboxSpot(index: number): Spot {
   }
 }
 
-// 新子节点放在父节点右侧一列，排在最后一个兄弟下方
-export function childSpot(parent: Spot, last: Spot | null): Spot {
-  return {
-    x: parent.x + COL_W,
-    y: last ? last.y + ROW_H : parent.y,
-  }
-}
-
-// 左→右整齐树：无父节点的为根；每个节点只认第一条父边；环上的节点按出现顺序补作根
-export function layoutTree(ids: string[], links: TreeLink[]): Map<string, Spot> {
-  const { kids, hasParent } = _childMap(ids, links)
-  const walk: Walk = { kids, spots: new Map(), row: 0 }
-  const roots = ids.filter((id) => !hasParent.has(id))
-  for (const id of [...roots, ...ids]) {
-    if (walk.spots.has(id)) {
-      continue
+// 左→右整齐树：按 parentId + order 排；父节点不在本次排版里的当根；环上的节点按出现顺序补作根；
+// 折叠节点的后代不占位置也不改坐标
+export function layoutTree(items: TreeItem[]): Map<string, Spot> {
+  const known = new Set(items.map((item) => item.id))
+  const walk: Walk = { kids: _kidMap(items, known), spots: new Map(), seen: new Set(), y: TREE_Y }
+  const roots = items.filter((item) => !item.parentId || !known.has(item.parentId))
+  for (const item of [..._sorted(roots), ...items]) {
+    if (!walk.seen.has(item.id)) {
+      _place(walk, item, TREE_X)
     }
-    _place(walk, id, 0)
-    walk.row += 1
   }
   return walk.spots
 }
 
-function _childMap(ids: string[], links: TreeLink[]): Pick<Walk, 'kids'> & { hasParent: Set<string> } {
-  const known = new Set(ids)
-  const hasParent = new Set<string>()
-  const kids = new Map<string, string[]>()
-  for (const link of links) {
-    const usable = known.has(link.from) && known.has(link.to) && link.from !== link.to
-    if (!usable || hasParent.has(link.to)) {
+function _kidMap(items: TreeItem[], known: Set<string>): Map<string, TreeItem[]> {
+  const kids = new Map<string, TreeItem[]>()
+  for (const item of items) {
+    const parent = item.parentId
+    if (!parent || parent === item.id || !known.has(parent)) {
       continue
     }
-    hasParent.add(link.to)
-    kids.set(link.from, [...(kids.get(link.from) ?? []), link.to])
+    kids.set(parent, [...(kids.get(parent) ?? []), item])
   }
-  return { kids, hasParent }
+  for (const [id, list] of kids) {
+    kids.set(id, _sorted(list))
+  }
+  return kids
+}
+
+function _sorted(items: TreeItem[]): TreeItem[] {
+  return items.toSorted((a, b) => a.order - b.order)
 }
 
 // 叶子逐行往下排；父节点纵向居中于首尾子节点之间，返回该节点的 y
-function _place(walk: Walk, id: string, depth: number): number {
-  walk.spots.set(id, { x: TREE_X + depth * COL_W, y: TREE_Y })
-  let first: number | null = null
-  let last = TREE_Y
-  for (const kid of walk.kids.get(id) ?? []) {
-    if (walk.spots.has(kid)) {
+function _place(walk: Walk, item: TreeItem, x: number): number {
+  walk.seen.add(item.id)
+  const kids = (walk.kids.get(item.id) ?? []).filter((kid) => !walk.seen.has(kid.id))
+  if (item.collapsed) {
+    _hide(walk, kids)
+  }
+  if (item.collapsed || kids.length === 0) {
+    return _leaf(walk, item.id, x)
+  }
+  const pad = item.frame ? FRAME_PAD : 0
+  walk.y += pad
+  const ys = kids.map((kid) => _place(walk, kid, x + COL_W + pad))
+  walk.y += pad
+  const y = ((ys[0] ?? 0) + (ys.at(-1) ?? 0)) / HALF
+  walk.spots.set(item.id, { x, y })
+  return y
+}
+
+function _leaf(walk: Walk, id: string, x: number): number {
+  const y = _nextRow(walk)
+  walk.spots.set(id, { x, y })
+  return y
+}
+
+function _nextRow(walk: Walk): number {
+  const y = walk.y
+  walk.y += ROW_H
+  return y
+}
+
+// 折叠子树：整棵标记为已处理，坐标保持原样
+function _hide(walk: Walk, kids: TreeItem[]): void {
+  for (const kid of kids) {
+    if (walk.seen.has(kid.id)) {
       continue
     }
-    last = _place(walk, kid, depth + 1)
-    first ??= last
+    walk.seen.add(kid.id)
+    _hide(walk, walk.kids.get(kid.id) ?? [])
   }
-  const y = first === null ? TREE_Y + walk.row++ * ROW_H : (first + last) / HALF
-  walk.spots.set(id, { x: TREE_X + depth * COL_W, y })
-  return y
 }

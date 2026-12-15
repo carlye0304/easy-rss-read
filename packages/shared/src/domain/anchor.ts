@@ -29,6 +29,12 @@ export const EDGE_KIND = Object.freeze({
 
 export type EdgeKind = (typeof EDGE_KIND)[keyof typeof EDGE_KIND]
 
+export const GROUP_MODE = Object.freeze({
+  ARTICLE: 'article',
+} as const)
+
+export type GroupMode = (typeof GROUP_MODE)[keyof typeof GROUP_MODE]
+
 export const SRS_GRADE = Object.freeze({
   AGAIN: 'again',
   HARD: 'hard',

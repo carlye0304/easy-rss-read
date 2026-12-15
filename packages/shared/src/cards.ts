@@ -72,9 +72,12 @@ export const cardListSchema = cardStatsSchema.extend({
 
 export type CardList = z.infer<typeof cardListSchema>
 
+// boardId（可写 current）= 只复习该学习集的卡；feedId = 只复习该订阅源文章的卡；两者都给时 boardId 优先
 export const cardQuerySchema = z.strictObject({
   due: z.string().trim().max(FLAG_MAX).optional(),
   limit: z.string().trim().max(LIMIT_DIGITS).regex(DIGITS_RE).optional(),
+  boardId: z.string().trim().min(1).max(ID_MAX).optional(),
+  feedId: z.string().trim().min(1).max(ID_MAX).optional(),
 })
 
 export type CardQuery = z.infer<typeof cardQuerySchema>
@@ -107,6 +110,18 @@ export const reviewOutSchema = z.object({
 })
 
 export type ReviewOut = z.infer<typeof reviewOutSchema>
+
+// 复习时原地预览语境：原句前后各一段
+export const cardPeekSchema = z.object({
+  before: z.string(),
+  sentence: z.string(),
+  after: z.string(),
+  title: z.string(),
+  feedTitle: z.string(),
+  color: z.string(),
+})
+
+export type CardPeek = z.infer<typeof cardPeekSchema>
 
 export const cardDropSchema = z.object({
   id: z.string(),

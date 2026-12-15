@@ -2,7 +2,7 @@ import { READ_SCOPE, RSS_MODE } from '@easy-rss/shared'
 import type { ArtList, ArtPatch, ArtQuery, Article, Feed, FeedList, ReadPos } from '@easy-rss/shared'
 import { activeAuth } from '@/domains/feeds/application/rss-config'
 import { fallbackFeed, feedColor, readMinutes } from '@/domains/feeds/domain/article'
-import { getArticleRow, listArticleRows } from '@/domains/feeds/infrastructure/article-store'
+import { feedArticleRows, getArticleRow, listArticleRows, readArticleRows } from '@/domains/feeds/infrastructure/article-store'
 import type { ArticleBase, StoredArticle } from '@/domains/feeds/infrastructure/article-store'
 import { patchArticleRow } from '@/domains/feeds/infrastructure/article-write'
 import { readSaved } from '@/domains/feeds/infrastructure/config-store'
@@ -55,6 +55,16 @@ export function getArticle(id: string): ArticleFull {
     cleanOn: row.cleanOn,
     readPos: _readPos(row),
   }
+}
+
+// 批量取文章卡片信息（标题 / 来源 / 来源色），已不在库里的文章不返回
+export function articleCards(ids: string[]): Article[] {
+  return readArticleRows(ids).map((row) => toArticle(row))
+}
+
+// 某订阅源的全部文章 id（按卡组复习时用）
+export function feedArticleIds(feedId: string): string[] {
+  return feedArticleRows(feedId)
 }
 
 export function patchArticle(id: string, patch: ArtPatch, now: number): Article {

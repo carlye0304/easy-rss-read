@@ -3,12 +3,14 @@ import { dayRange, mustCard, newLeft, toCard } from '@/domains/cards/application
 import { wordState } from '@/domains/cards/domain/scheduler'
 import { findLemma, readCounts } from '@/domains/cards/infrastructure/card-counts'
 import { readAll, readByArticle, readDue, readFresh } from '@/domains/cards/infrastructure/card-rows'
+import type { CardScope } from '@/domains/cards/infrastructure/card-scope'
 import { withTx } from '@/infra/db'
 
 export interface CardFilter {
   due: boolean
   limit: number
   now: number
+  scope?: CardScope | null
 }
 
 export interface WordCard {
@@ -23,23 +25,25 @@ export interface LemmaFind {
   sid?: string
 }
 
-// due=true：今天的复习队列（到期卡按 dueAt 升序，后接当日剩余额度内的新卡）；否则按到期时间列出全部
+// due=true：今天的复习队列（到期卡按 dueAt 升序，后接当日剩余额度内的新卡）；否则按到期时间列出全部；
+// 给了 scope 时只看该卡组，统计里的到期数 / 总数也按卡组算
 export function listCards(query: CardFilter): CardList {
   return withTx((): CardList => {
-    const stats = readStats(query.now)
+    const scope = query.scope ?? null
+    const stats = readStats(query.now, scope)
     const limit = Math.max(0, query.limit)
     if (!query.due) {
-      return { ...stats, cards: readAll(limit).map((body) => toCard(body, query.now)) }
+      return { ...stats, cards: readAll(limit, scope).map((body) => toCard(body, query.now)) }
     }
-    const due = readDue(query.now, limit)
-    const fresh = readFresh(Math.min(newLeft(stats.newToday), limit - due.length))
+    const due = readDue(query.now, limit, scope)
+    const fresh = readFresh(Math.min(newLeft(stats.newToday), limit - due.length), scope)
     return { ...stats, cards: [...due, ...fresh].map((body) => toCard(body, query.now)) }
   })
 }
 
 // dueCount = 今天队列长度（到期复习卡 + 当日剩余额度内的新卡）；doneToday/newToday 按服务器本地 0 点计
-export function readStats(now: number): CardStats {
-  const counts = readCounts(dayRange(now))
+export function readStats(now: number, scope: CardScope | null = null): CardStats {
+  const counts = readCounts(dayRange(now), scope)
   const freshLeft = Math.min(newLeft(counts.newToday), counts.freshTotal)
   return {
     dueCount: counts.dueReviews + freshLeft,

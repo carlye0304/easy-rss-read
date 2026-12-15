@@ -24,6 +24,11 @@ export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = Object.freeze({
   [THEME_MODE.DARK]: 'Dark',
 })
 
+export interface ClothTone {
+  readonly cloth: string
+  readonly silk: string
+}
+
 const BOARD_HUES: ReadonlySet<string> = new Set([
   'yellow',
   'green',
@@ -32,7 +37,20 @@ const BOARD_HUES: ReadonlySet<string> = new Set([
   'purple',
   'orange',
 ])
+const TAG_SLOTS: ReadonlySet<string> = new Set(['0', '1', '2', '3', '4'])
+const TAG_PREFIX = 'tag-'
+const HEX_PREFIX = '#'
+const VAR_PREFIX = 'var('
 const BOARD_FALLBACK = 'yellow'
+const CLOTH_ORDER: readonly string[] = Object.freeze(['green', 'orange', 'blue', 'yellow'])
+const CLOTH_INDEX: ReadonlyMap<string, number> = new Map([
+  ['green', 0],
+  ['orange', 1],
+  ['pink', 1],
+  ['blue', 2],
+  ['purple', 2],
+  ['yellow', 3],
+])
 
 // 默认纸墨主题随系统夜间自动转为暖墨深色，其余主题为手动保留态
 export function resolveTheme(mode: ThemeMode, sysDark: boolean): ThemeKey {
@@ -42,13 +60,46 @@ export function resolveTheme(mode: ThemeMode, sysDark: boolean): ThemeKey {
   return mode
 }
 
-// 画板色名转成当前主题下的荧光淡底变量
+// 色签或画板色转成当前主题下的正文荧光淡底
 export function boardWash(color: string): string {
+  const raw = _rawTone(color)
+  if (raw) {
+    return `color-mix(in srgb, ${raw} var(--wash), transparent)`
+  }
   return `var(--hl-${_hue(color)})`
 }
 
 export function boardInk(color: string): string {
+  const raw = _rawTone(color)
+  if (raw) {
+    return raw
+  }
   return `var(--hl-ink-${_hue(color)})`
+}
+
+// 学习集色名 → 书封布面与丝带（四种书脊色系：墨绿 / 陶土 / 藏青 / 赭石）
+export function boardCloth(color: string): ClothTone {
+  const index = CLOTH_INDEX.get(_hue(color)) ?? 0
+  return { cloth: `var(--cloth-${String(index)})`, silk: `var(--silk-${String(index)})` }
+}
+
+// 新建学习集时按已有数量轮换四种书脊色
+export function nextCloth(count: number): string {
+  return CLOTH_ORDER[count % CLOTH_ORDER.length] ?? BOARD_FALLBACK
+}
+
+function _rawTone(color: string): string | null {
+  const trimmed = color.trim()
+  if (trimmed.startsWith(HEX_PREFIX) || trimmed.startsWith(VAR_PREFIX)) {
+    return trimmed
+  }
+  if (TAG_SLOTS.has(trimmed)) {
+    return `var(--tag-${trimmed})`
+  }
+  if (trimmed.startsWith(TAG_PREFIX) && TAG_SLOTS.has(trimmed.slice(TAG_PREFIX.length))) {
+    return `var(--${trimmed})`
+  }
+  return null
 }
 
 function _hue(color: string): string {

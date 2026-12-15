@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { SRS_GRADE, THEME_MODE, VIEW_MODE, WORD_STATE } from '@easy-rss/shared'
-import { buildEdges, countInbox, nodeBoxes, nodeSpots } from '@/domain/board'
-import { dockSpots } from '@/domain/board-dock'
+import { SRS_GRADE, THEME_MODE, WORD_STATE } from '@easy-rss/shared'
+import { boardLabel, cardView, nodeOrigins } from '@/domain/board'
+import { layoutForest } from '@/domain/tree/layout'
+import { buildRelEdges } from '@/domain/tree/viewport'
 import { readMins, relTime } from '@/domain/format'
 import { evalDrag, markTargets } from '@/domain/review'
-import { formatRoute, parseRoute } from '@/domain/route'
+import { ROOM, formatRoute, parseRoute } from '@/domain/route'
 import { THEME_KEY, boardInk, boardWash, resolveTheme } from '@/domain/theme'
 import { estLines, findExcerpt, indexMarks, splitWords, wordClass } from '@/domain/words'
 
 describe('route domain', () => {
-  it('parses and formats deep links across read, review, and map', () => {
+  it('parses legacy /read and /map deep links into V5 studio routes', () => {
     const read = parseRoute('/read/art-1', '?p=p2&s=p2-s1')
-    expect(read.mode).toBe(VIEW_MODE.READ)
+    expect(read.room).toBe(ROOM.STUDIO)
     expect(read.articleId).toBe('art-1')
     expect(read.pid).toBe('p2')
     expect(read.sid).toBe('p2-s1')
-    expect(formatRoute(read)).toBe('/read/art-1?p=p2&s=p2-s1')
+    expect(formatRoute(read)).toBe('/studio?article=art-1&p=p2&s=p2-s1')
 
     const map = parseRoute('/map/b-9', '?n=n-3')
-    expect(map.mode).toBe(VIEW_MODE.BOARD)
+    expect(map.room).toBe(ROOM.STUDIO)
     expect(map.boardId).toBe('b-9')
     expect(map.nodeId).toBe('n-3')
-    expect(formatRoute(map)).toBe('/map/b-9?n=n-3')
+    expect(formatRoute(map)).toBe('/studio/b-9?n=n-3')
   })
 })
 
@@ -81,7 +82,7 @@ describe('review and board pure logic', () => {
     expect(evalDrag(0, -120).commit).toBe(false)
   })
 
-  it('counts inbox nodes and builds cross-source gradient edges', () => {
+  it('lays out tree nodes and builds cross-source gradient relation edges', () => {
     const nodes = [
       {
         id: 'n1',
@@ -90,13 +91,28 @@ describe('review and board pure logic', () => {
         text: 'First excerpt',
         summary: '',
         color: '#C2410C',
-        anchor: null,
+        anchor: { articleId: 'a1', pid: 'p1', sid: 'p1-s0' },
         sourceId: 'f1',
         title: 'Anthropic',
         x: 100,
         y: 120,
         cardId: null,
         inbox: false,
+        parentId: null,
+        sortOrder: 0,
+        collapsed: false,
+        cardTitle: 'Concepts',
+        note: '',
+        tagColor: 'yellow',
+        isFrame: false,
+        extras: [
+          {
+            text: 'Merged extra',
+            anchor: { articleId: 'a2', pid: 'p3', sid: 'p3-s1' },
+            title: 'Quanta',
+            color: '#875982',
+          },
+        ],
         createdAt: 1,
         updatedAt: 1,
       },
@@ -107,31 +123,49 @@ describe('review and board pure logic', () => {
         text: 'Second excerpt',
         summary: '',
         color: '#0F766E',
-        anchor: null,
+        anchor: { articleId: 'a2', pid: 'p2', sid: 'p2-s0' },
         sourceId: 'f2',
         title: 'OpenAI',
         x: 420,
         y: 220,
         cardId: null,
         inbox: false,
+        parentId: 'n1',
+        sortOrder: 0,
+        collapsed: false,
+        cardTitle: 'Features',
+        note: 'Look for a direction',
+        tagColor: 'green',
+        isFrame: false,
+        extras: [],
         createdAt: 2,
         updatedAt: 2,
       },
     ]
-    expect(countInbox(nodes)).toBe(0)
-    const spots = nodeSpots(nodes, null, null)
-    const boxes = nodeBoxes(nodes, spots, {}, false)
-    const edges = buildEdges(
-      nodes,
-      [{ id: 'e1', boardId: 'b1', from: 'n1', to: 'n2', kind: 'relation' }],
-      boxes,
-    )
-    expect(edges).toHaveLength(1)
-    expect(edges[0]?.gradId).toBeTruthy()
+    expect(
+      boardLabel(
+        {
+          id: 'b1',
+          name: '',
+          color: 'green',
+          nodeCount: 2,
+          artCount: 2,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        [],
+      ),
+    ).toBe('1')
+    expect(cardView(nodes[0]!).title).toBe('Concepts')
+    expect(nodeOrigins(nodes[0]!)).toHaveLength(2)
 
-    const docked = dockSpots({ nodes, sizes: {}, moveId: null, moveAt: null })
-    expect(docked.get('n1')?.x).toBe(28)
-    expect(docked.get('n2')?.x).toBe(28)
-    expect((docked.get('n2')?.y ?? 0) > (docked.get('n1')?.y ?? 0)).toBe(true)
+    const layout = layoutForest(nodes, null)
+    const rels = buildRelEdges(
+      [{ id: 'e1', boardId: 'b1', from: 'n1', to: 'n2', kind: 'relation' }],
+      layout.spots,
+    )
+    expect(rels).toHaveLength(1)
+    expect(rels[0]?.gradId).toBeTruthy()
+    expect((layout.spots.get('n2')?.x ?? 0) > (layout.spots.get('n1')?.x ?? 0)).toBe(true)
   })
 })

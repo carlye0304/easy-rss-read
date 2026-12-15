@@ -1,42 +1,45 @@
 import { useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
-import type { ArtDetail } from '@easy-rss/shared'
+import type { ReactElement, RefObject } from 'react'
 import { ArticleHead } from '@/components/reader/ArticleHead'
 import { ParaBlock } from '@/components/reader/ParaBlock'
 import type { ParaBlockProps } from '@/components/reader/ParaBlock'
+import { indexNodeHits } from '@/domain/studio/split'
+import type { HitIndex } from '@/domain/studio/split'
 import { indexMarks } from '@/domain/words'
 import { useApp } from '@/store/app-store'
-import { useBoard } from '@/store/board-store'
+import { revealNode, useBoard } from '@/store/board-store'
 import { activeParas, toggleSentPin, useReader } from '@/store/reader-store'
 import { closeLook, lookupAt, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
 import { ReaderOverlays } from '@/views/reader/ReaderOverlays'
 import { useRailHover } from '@/views/reader/useRailHover'
-import type { RailState } from '@/views/reader/useRailHover'
 import { trackScroll, useReaderPos } from '@/views/reader/useReaderScroll'
 import type { AnchorSnap } from '@/views/reader/useReaderScroll'
 
+const BASE_HUE = 'yellow'
+
 export interface ReaderViewProps {
-  readonly onScrollDown: (down: boolean) => void
+  readonly onLocateNode?: (nodeId: string) => void
 }
 
-export function ReaderView({ onScrollDown }: ReaderViewProps): ReactElement {
+export function ReaderView({ onLocateNode }: ReaderViewProps): ReactElement {
   const app = useApp()
   const snap = useReader()
   const board = useBoard()
   const viewRef = useRef<HTMLDivElement | null>(null)
   const anchorRef = useRef<AnchorSnap | null>(null)
   const lockRef = useRef(0)
-  const lastTopRef = useRef(0)
   const [zoomSrc, setZoomSrc] = useState<string | null>(null)
   const rail = useRailHover()
-  const boardId = board.board?.id ?? app.prefs.boardId
+  const boardId = _pickBoardId(board.view?.board.id, board.board?.id, app.prefs.boardId)
+  const hits = _useHits(board.view?.nodes, snap.detail?.id, board.board?.color)
 
   useReaderPos({
     articleId: app.route.articleId,
     pid: app.route.pid,
     sid: app.route.sid,
+    pulseAt: snap.pulseAt,
     detail: snap.detail,
-    cleanOn: snap.detail?.cleanOn ?? true,
+    cleanOn: _isCleanOn(snap.detail),
     bilingual: app.prefs.bilingual,
     fontSize: app.prefs.fontSize,
     lookBoxBottom: snap.look?.box.bottom ?? null,
@@ -50,84 +53,165 @@ export function ReaderView({ onScrollDown }: ReaderViewProps): ReactElement {
   }
 
   return (
-    <section className="reader" onMouseLeave={() => { rail.onHover(null) }} onClick={() => { if (snap.look) { closeLook() } }}>
+    <ReaderSection
+      detail={snap.detail}
+      boardId={boardId}
+      hits={hits}
+      bilingual={app.prefs.bilingual}
+      hasLook={Boolean(snap.look)}
+      rail={rail}
+      zoomSrc={zoomSrc}
+      setZoomSrc={setZoomSrc}
+      viewRef={viewRef}
+      anchorRef={anchorRef}
+      lockRef={lockRef}
+      onLocateNode={onLocateNode}
+    />
+  )
+}
+
+type LoadedArt = NonNullable<ReturnType<typeof useReader>['detail']>
+
+interface SectionProps {
+  readonly detail: LoadedArt
+  readonly boardId: string | null
+  readonly hits: HitIndex
+  readonly bilingual: boolean
+  readonly hasLook: boolean
+  readonly rail: ReturnType<typeof useRailHover>
+  readonly zoomSrc: string | null
+  readonly setZoomSrc: (src: string | null) => void
+  readonly viewRef: RefObject<HTMLDivElement | null>
+  readonly anchorRef: RefObject<AnchorSnap | null>
+  readonly lockRef: RefObject<number>
+  readonly onLocateNode: ((nodeId: string) => void) | undefined
+}
+
+function ReaderSection(props: SectionProps): ReactElement {
+  const lastTopRef = useRef(0)
+  return (
+    <section
+      className="reader"
+      aria-label="Reading"
+      onMouseLeave={() => { props.rail.onHover(null) }}
+      onClick={() => { if (props.hasLook) { closeLook() } }}
+    >
       <div
-        ref={viewRef}
+        ref={props.viewRef}
         className="reader-scroll"
         onScroll={(ev) => {
-          _onScroll(ev.currentTarget, lastTopRef, anchorRef, lockRef, { onScrollDown, hasLook: Boolean(snap.look) })
+          trackScroll({
+            host: ev.currentTarget,
+            lastTopRef,
+            anchorRef: props.anchorRef,
+            lockRef: props.lockRef,
+            onScrollDown: _noop,
+            hasLook: props.hasLook,
+          })
         }}
       >
-        <ArticleBody detail={snap.detail} boardId={boardId} bilingual={app.prefs.bilingual} onHover={rail.onHover} onZoom={setZoomSrc} />
+        <ArticleBody
+          detail={props.detail}
+          boardId={props.boardId}
+          hits={props.hits}
+          bilingual={props.bilingual}
+          onHover={props.rail.onHover}
+          onLocate={(nodeId) => {
+            revealNode(nodeId)
+            props.onLocateNode?.(nodeId)
+          }}
+          onZoom={props.setZoomSrc}
+        />
       </div>
-      <ReaderOverlays detail={snap.detail} boardId={boardId} rail={rail.target} zoomSrc={zoomSrc} onHold={rail.onHold} onCloseLook={closeLook} onCloseZoom={() => { setZoomSrc(null) }} />
+      <ReaderOverlays
+        detail={props.detail}
+        boardId={props.boardId}
+        hits={props.hits}
+        rail={props.rail.target}
+        zoomSrc={props.zoomSrc}
+        onHold={props.rail.onHold}
+        onCloseLook={closeLook}
+        onCloseZoom={() => { props.setZoomSrc(null) }}
+      />
     </section>
   )
 }
 
-function ArticleBody({
-  detail,
-  boardId,
-  bilingual,
-  onHover,
-  onZoom,
-}: {
-  readonly detail: ArtDetail
+interface BodyProps {
+  readonly detail: LoadedArt
   readonly boardId: string | null
+  readonly hits: HitIndex
   readonly bilingual: boolean
-  readonly onHover: RailState['onHover']
+  readonly onHover: ParaBlockProps['onHover']
+  readonly onLocate: (nodeId: string) => void
   readonly onZoom: (src: string) => void
-}): ReactElement {
+}
+
+function ArticleBody(props: BodyProps): ReactElement {
   const snap = useReader()
-  const marks = useMemo(() => indexMarks(detail.words), [detail.words])
-  const paras = activeParas(detail)
-  const now = Date.now()
+  const marks = useMemo(() => indexMarks(props.detail.words), [props.detail.words])
+  const paras = activeParas(props.detail)
   return (
     <article className="article-col" lang="en">
-      <ArticleHead detail={detail} now={now} />
+      <ArticleHead detail={props.detail} now={Date.now()} />
       {paras.map((para) => (
         <ParaBlock
           key={para.pid}
           para={para}
-          boardId={boardId}
+          boardId={props.boardId}
+          hits={props.hits}
           marks={marks}
-          cards={detail.cards}
-          excerpts={detail.excerpts}
+          cards={props.detail.cards}
+          excerpts={props.detail.excerpts}
           trans={snap.transMap[para.pid]}
           sentPin={snap.sentPin}
-          bilingual={bilingual}
+          bilingual={props.bilingual}
           scopeSid={snap.look?.sid ?? null}
           activeWord={snap.look?.word.toLowerCase() ?? null}
           hoverSid={snap.hoverSid}
           focusSid={snap.focusSid}
           pulseSid={snap.pulseSid}
-          onHover={onHover}
+          sweepSid={snap.sweepSid}
+          onHover={props.onHover}
           onWord={_openWord}
+          onLocate={props.onLocate}
           onUnpin={_unpinSent}
           onCard={_cardSent}
           onExcerpt={_excerptSent}
-          onZoomImg={onZoom}
+          onZoomImg={props.onZoom}
         />
       ))}
     </article>
   )
 }
 
-function _onScroll(
-  host: HTMLDivElement,
-  lastTopRef: { current: number },
-  anchorRef: { current: AnchorSnap | null },
-  lockRef: { current: number },
-  extra: { readonly onScrollDown: (down: boolean) => void; readonly hasLook: boolean },
-): void {
-  trackScroll({
-    host,
-    lastTopRef,
-    anchorRef,
-    lockRef,
-    onScrollDown: extra.onScrollDown,
-    hasLook: extra.hasLook,
-  })
+function _useHits(
+  nodes: ReturnType<typeof useBoard>['view'] extends infer V
+    ? V extends { nodes: infer N } ? N : undefined
+    : undefined,
+  artId: string | undefined,
+  color: string | undefined,
+): HitIndex {
+  return useMemo(
+    () => indexNodeHits(nodes ?? [], artId ?? '', color ?? BASE_HUE),
+    [nodes, artId, color],
+  )
+}
+
+function _pickBoardId(
+  viewId: string | undefined,
+  curId: string | undefined,
+  prefId: string | null,
+): string | null {
+  return viewId ?? curId ?? prefId
+}
+
+function _isCleanOn(detail: LoadedArt | null): boolean {
+  return detail ? detail.cleanOn : true
+}
+
+function _noop(): void {
+  // 工作台顶栏常驻，不需要随滚隐去
 }
 
 const _openWord: ParaBlockProps['onWord'] = (tap) => {

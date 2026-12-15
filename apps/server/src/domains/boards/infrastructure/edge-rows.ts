@@ -13,8 +13,6 @@ const PARENT_DROP_SQL = 'DELETE FROM map_edges WHERE to_id = ? AND kind = ?'
 const LIST_SQL = `SELECT ${COLS} FROM map_edges WHERE board_id = ? ORDER BY created_at, rowid`
 const SAME_SQL = `SELECT ${COLS} FROM map_edges
   WHERE board_id = ? AND from_id = ? AND to_id = ? AND kind = ? LIMIT 1`
-const LAST_KID_SQL = `SELECT to_id AS id FROM map_edges WHERE from_id = ? AND kind = ?
-  ORDER BY created_at DESC, rowid DESC LIMIT 1`
 
 const rowSchema = z.object({
   id: z.string(),
@@ -23,8 +21,6 @@ const rowSchema = z.object({
   to_id: z.string(),
   kind: z.nativeEnum(EDGE_KIND),
 })
-
-const idSchema = z.object({ id: z.string() })
 
 type EdgeRow = z.infer<typeof rowSchema>
 
@@ -55,12 +51,6 @@ export function findEdge(edge: Omit<MapEdge, 'id'>): MapEdge | null {
   const args = [edge.boardId, edge.from, edge.to, edge.kind]
   const row = rowSchema.optional().parse(db().prepare(SAME_SQL).get(args))
   return row ? _toEdge(row) : null
-}
-
-// 父节点最后挂上的子节点 id（用来把新子节点排在兄弟末尾）
-export function lastChild(parentId: string): string | null {
-  const row = idSchema.optional().parse(db().prepare(LAST_KID_SQL).get(parentId, EDGE_KIND.CHILD))
-  return row ? row.id : null
 }
 
 function _toEdge(row: EdgeRow): MapEdge {

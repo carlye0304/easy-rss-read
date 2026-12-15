@@ -48,6 +48,8 @@ const QUERY_SQL = ' AND (title LIKE @q OR summary LIKE @q OR feed_title LIKE @q)
 const GET_SQL = `
 SELECT ${BASE_COLS}, html, clean_on, read_pid, read_ratio, read_at, dirty
 FROM articles WHERE id = ?`
+const BY_IDS_SQL = `SELECT ${BASE_COLS} FROM articles WHERE id IN (SELECT value FROM json_each(?))`
+const FEED_IDS_SQL = 'SELECT id FROM articles WHERE feed_id = ?'
 const LIKE_MARK = '%'
 const EMPTY_SQL = ''
 
@@ -82,6 +84,7 @@ const fullSchema = baseSchema.extend({
 })
 
 const totalSchema = z.object({ total: z.number() })
+const idSchema = z.object({ id: z.string() })
 
 type BaseRow = z.infer<typeof baseSchema>
 
@@ -112,6 +115,22 @@ export function getArticleRow(id: string): StoredArticle | null {
     readAt: row.read_at,
     dirty: row.dirty === 1,
   }
+}
+
+// 按 id 批量取文章基本信息（不含正文），找不到的 id 直接略过
+export function readArticleRows(ids: string[]): ArticleBase[] {
+  if (ids.length === 0) {
+    return []
+  }
+  const rows = z.array(baseSchema).parse(db().prepare(BY_IDS_SQL).all(JSON.stringify(ids)))
+  return rows.map((row) => _toBase(row))
+}
+
+export function feedArticleRows(feedId: string): string[] {
+  return z
+    .array(idSchema)
+    .parse(db().prepare(FEED_IDS_SQL).all(feedId))
+    .map((row) => row.id)
 }
 
 function _whereOf(filter: ArticleFilter): string {

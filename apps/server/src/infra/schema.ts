@@ -108,7 +108,8 @@ CREATE TABLE IF NOT EXISTS card_reviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id TEXT NOT NULL,
   grade TEXT NOT NULL,
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  prev_srs TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reviews_at ON card_reviews(at);`
 
@@ -137,7 +138,15 @@ CREATE TABLE IF NOT EXISTS map_nodes (
   card_id TEXT,
   inbox INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  parent_id TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  collapsed INTEGER NOT NULL DEFAULT 0,
+  card_title TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  tag_color TEXT NOT NULL DEFAULT '',
+  is_frame INTEGER NOT NULL DEFAULT 0,
+  extra_json TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_nodes_board ON map_nodes(board_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_article ON map_nodes(article_id);
@@ -149,7 +158,14 @@ CREATE TABLE IF NOT EXISTS map_edges (
   kind TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_edges_board ON map_edges(board_id);`
+CREATE INDEX IF NOT EXISTS idx_edges_board ON map_edges(board_id);
+CREATE TABLE IF NOT EXISTS board_articles (
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  article_id TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (board_id, article_id)
+);`
 
 const PREFS_SQL = `
 CREATE TABLE IF NOT EXISTS user_prefs (

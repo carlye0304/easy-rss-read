@@ -1,14 +1,14 @@
 import { useEffect } from 'react'
-import { PREFS_BASE, READ_SCOPE, VIEW_MODE } from '@easy-rss/shared'
+import { PREFS_BASE, READ_SCOPE } from '@easy-rss/shared'
 import type { Para } from '@easy-rss/shared'
+import { ROOM } from '@/domain/route'
+import type { Room } from '@/domain/route'
 import {
+  PANEL,
   appStore,
   closePanel,
-  PANEL,
-  setMode,
   setPrefs,
-  toggleDock,
-  toggleSide,
+  setRoom,
 } from '@/store/app-store'
 import { runSync, setScope, stepArticle, stepFeed } from '@/store/feed-store'
 import {
@@ -27,7 +27,6 @@ import { speak } from '@/util/speech'
 const KEY_ESC = 'Escape'
 const KEY_SLASH = '/'
 const KEY_QMARK = '?'
-const KEY_BSLASH = '\\'
 const KEY_ONE = '1'
 const KEY_TWO = '2'
 const KEY_THREE = '3'
@@ -39,16 +38,16 @@ const KEY_PLUS = '+'
 const KEY_EQUAL = '='
 const KEY_MINUS = '-'
 const KEY_ZERO = '0'
-const KEY_F = 'f'
 const KEY_R = 'r'
 const EVT_KEY = 'keydown'
+const SHEET_SEL = '.studio-sheet'
 
 const EDIT_TAGS: ReadonlySet<string> = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
-const MODE_KEYS: Readonly<Record<string, typeof VIEW_MODE[keyof typeof VIEW_MODE]>> = Object.freeze({
-  [KEY_ONE]: VIEW_MODE.READ,
-  [KEY_TWO]: VIEW_MODE.REVIEW,
-  [KEY_THREE]: VIEW_MODE.BOARD,
+const ROOM_KEYS: Readonly<Record<string, Room>> = Object.freeze({
+  [KEY_ONE]: ROOM.SHELF,
+  [KEY_TWO]: ROOM.STUDIO,
+  [KEY_THREE]: ROOM.REVIEW,
 })
 
 const FONT_STEP: Readonly<Record<string, number>> = Object.freeze({
@@ -89,14 +88,22 @@ const ALT_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
 export function useGlobalKeys(keysOpen: boolean, setKeysOpen: (open: boolean) => void): void {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
-      if (ev.key === KEY_ESC) {
-        _handleEsc(keysOpen, setKeysOpen)
+      if (ev.key === KEY_ESC && _handleEsc(keysOpen, setKeysOpen)) {
+        ev.preventDefault()
         return
       }
-      if (_isEditing(ev.target) || _sysKey(ev, keysOpen, setKeysOpen)) {
+      const room = appStore.get().route.room
+      if (_isEditing(ev.target) || room === ROOM.REVIEW) {
         return
       }
-      if (appStore.get().route.mode === VIEW_MODE.READ) {
+      if (_sysKey(ev, keysOpen, setKeysOpen)) {
+        return
+      }
+      if (room === ROOM.SHELF && ev.altKey) {
+        _runAlt(ev)
+        return
+      }
+      if (room === ROOM.STUDIO && !_inBoardSheet(ev.target)) {
         _handleReadKey(ev)
       }
     }
@@ -114,22 +121,24 @@ function _isEditing(target: EventTarget | null): boolean {
   return EDIT_TAGS.has(target.tagName) || target.isContentEditable
 }
 
-function _handleEsc(keysOpen: boolean, setKeysOpen: (open: boolean) => void): void {
+function _inBoardSheet(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && Boolean(target.closest(SHEET_SEL))
+}
+
+function _handleEsc(keysOpen: boolean, setKeysOpen: (open: boolean) => void): boolean {
   if (keysOpen) {
     setKeysOpen(false)
-    return
+    return true
   }
   if (appStore.get().panel !== PANEL.NONE) {
     closePanel()
-    return
+    return true
   }
   if (readerStore.get().look) {
     closeLook()
-    return
+    return true
   }
-  if (appStore.get().dock) {
-    toggleDock()
-  }
+  return false
 }
 
 function _sysKey(
@@ -143,12 +152,7 @@ function _sysKey(
     setKeysOpen(!keysOpen)
     return true
   }
-  if (ev.key === KEY_BSLASH && !ev.altKey) {
-    ev.preventDefault()
-    toggleDock()
-    return true
-  }
-  if (!mod && !ev.altKey && ev.key.toLowerCase() === KEY_R) {
+  if (!mod && !ev.altKey && ev.key.toLowerCase() === KEY_R && !_inBoardSheet(ev.target)) {
     ev.preventDefault()
     void runSync()
     return true
@@ -169,24 +173,19 @@ function _modKey(
     setKeysOpen(!keysOpen)
     return true
   }
-  if (ev.shiftKey && ev.key.toLowerCase() === KEY_F) {
-    ev.preventDefault()
-    toggleSide()
-    return true
-  }
-  if (ev.ctrlKey && !ev.metaKey && _switchModeKey(ev.key)) {
+  if (ev.ctrlKey && !ev.metaKey && _switchRoomKey(ev.key)) {
     ev.preventDefault()
     return true
   }
   return _fontKey(ev)
 }
 
-function _switchModeKey(key: string): boolean {
-  const mode = MODE_KEYS[key]
-  if (!mode) {
+function _switchRoomKey(key: string): boolean {
+  const room = ROOM_KEYS[key]
+  if (!room) {
     return false
   }
-  setMode(mode)
+  setRoom(room)
   return true
 }
 
@@ -207,11 +206,7 @@ function _fontKey(ev: KeyboardEvent): boolean {
 }
 
 function _handleReadKey(ev: KeyboardEvent): void {
-  if (ev.altKey) {
-    _runAlt(ev)
-    return
-  }
-  if (ev.metaKey || ev.ctrlKey) {
+  if (ev.altKey || ev.metaKey || ev.ctrlKey) {
     return
   }
   if (ev.shiftKey) {

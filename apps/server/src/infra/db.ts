@@ -3,6 +3,7 @@ import path from 'node:path'
 import Database from 'better-sqlite3'
 import type { Database as SqliteDb } from 'better-sqlite3'
 import { readEnv } from '@/config/env'
+import { migrateDb } from '@/infra/migrate'
 import { SCHEMA_SQL } from '@/infra/schema'
 
 const MEMORY_DB = ':memory:'
@@ -23,6 +24,7 @@ export function db(): SqliteDb {
   client.pragma(PRAGMA_WAL)
   client.pragma(PRAGMA_FK)
   client.exec(SCHEMA_SQL)
+  migrateDb(client)
   activeDb = client
   return client
 }

@@ -8,10 +8,9 @@ import {
   saveConfig,
   syncFeeds,
 } from '@/api/feeds'
-import { appStore, closePanel, openArticle, setPrefs } from '@/store/app-store'
+import { ROOM } from '@/domain/route'
+import { appStore, closePanel, setPrefs, setStudioArt } from '@/store/app-store'
 import { createStore, useStore } from '@/store/core'
-
-const WIDE_BREAK = 768
 
 export interface FeedSnap {
   readonly feeds: readonly Feed[]
@@ -62,7 +61,7 @@ export async function bootFeeds(): Promise<void> {
 }
 
 export async function refreshLibrary(): Promise<void> {
-  const { prefs, route } = appStore.get()
+  const { prefs } = appStore.get()
   feedStore.set({ loading: feedStore.get().articles.length === 0 })
   try {
     const [feedList, artList] = await Promise.all([
@@ -80,7 +79,6 @@ export async function refreshLibrary(): Promise<void> {
       articles: artList.articles,
       loading: false,
     })
-    _pickInitial(route.articleId, prefs.articleId, artList.articles)
   } catch {
     feedStore.set({ loading: false, syncErr: true })
   }
@@ -165,11 +163,6 @@ export function syncArticleItem(updated: Article): void {
   })
 }
 
-export async function toggleItemRead(article: Article): Promise<void> {
-  const next = await patchArticle(article.id, { read: !article.read })
-  syncArticleItem(next)
-}
-
 export async function toggleItemStar(article: Article): Promise<void> {
   const next = await patchArticle(article.id, { starred: !article.starred })
   syncArticleItem(next)
@@ -180,13 +173,15 @@ export function stepArticle(delta: number): void {
   if (articles.length === 0) {
     return
   }
-  const currentId = appStore.get().route.articleId
-  const idx = articles.findIndex((item) => item.id === currentId)
+  const { route } = appStore.get()
+  if (route.room !== ROOM.STUDIO) {
+    return
+  }
+  const idx = articles.findIndex((item) => item.id === route.articleId)
   const nextIdx = idx < 0 ? 0 : Math.min(articles.length - 1, Math.max(0, idx + delta))
   const target = articles[nextIdx]
   if (target) {
-    openArticle(target.id)
-    setPrefs({ articleId: target.id })
+    setStudioArt(target.id)
   }
 }
 
@@ -204,21 +199,6 @@ export function stepFeed(delta: number): void {
   const idx = feeds.findIndex((item) => item.id === currentId)
   const next = feeds[idx + delta]
   setFeed(next?.id ?? null)
-}
-
-function _pickInitial(
-  routeId: string | null,
-  prefId: string | null,
-  list: readonly Article[],
-): void {
-  if (routeId) {
-    return
-  }
-  const match = prefId ? list.find((item) => item.id === prefId) : undefined
-  const first = match ?? list[0]
-  if (first && window.innerWidth >= WIDE_BREAK) {
-    openArticle(first.id)
-  }
 }
 
 function _boolDelta(

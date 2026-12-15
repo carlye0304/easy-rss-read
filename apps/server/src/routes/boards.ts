@@ -1,14 +1,30 @@
 import { Hono } from 'hono'
-import { boardEditSchema, boardInSchema, edgeInSchema, nodeEditSchema, nodeInSchema } from '@easy-rss/shared'
+import {
+  autoGroupSchema,
+  artInSchema,
+  boardEditSchema,
+  boardInSchema,
+  edgeInSchema,
+  groupInSchema,
+  mergeInSchema,
+  nodeEditSchema,
+  nodeInSchema,
+  moveInSchema,
+} from '@easy-rss/shared'
 import { editBoard, getBoard, layoutBoard } from '@/domains/boards/application/boards'
-import { addEdge, dropEdge, dropNode, editNode } from '@/domains/boards/application/nodes'
+import { autoGroup, groupNodes } from '@/domains/boards/application/groups'
+import { mergeNodes } from '@/domains/boards/application/merge'
+import { addEdge, dropEdge, dropNode, moveNode } from '@/domains/boards/application/moves'
+import { editNode } from '@/domains/boards/application/nodes'
 import { addExcerpt, boardIdOf, boardsFor, openBoard } from '@/flows/boards'
 import { nodeToCard } from '@/flows/make-card'
+import { addStudyArt, dropStudyArt, studyView } from '@/flows/study-set'
 import { readBody, readId } from '@/routes/body'
 
 const ID_PARAM = 'id'
 const NODE_PARAM = 'nodeId'
 const EDGE_PARAM = 'edgeId'
+const ART_PARAM = 'articleId'
 
 export const boardRoutes = new Hono()
 
@@ -21,7 +37,7 @@ boardRoutes.post('/boards', async (ctx) => {
 
 boardRoutes.get('/boards/:id', (ctx) => {
   const now = Date.now()
-  return ctx.json(getBoard(boardIdOf(readId(ctx, ID_PARAM), now)))
+  return ctx.json(studyView(getBoard(boardIdOf(readId(ctx, ID_PARAM), now))))
 })
 
 boardRoutes.patch('/boards/:id', async (ctx) => {
@@ -32,7 +48,38 @@ boardRoutes.patch('/boards/:id', async (ctx) => {
 
 boardRoutes.post('/boards/:id/layout', (ctx) => {
   const now = Date.now()
-  return ctx.json(layoutBoard(boardIdOf(readId(ctx, ID_PARAM), now), now))
+  return ctx.json(studyView(layoutBoard(boardIdOf(readId(ctx, ID_PARAM), now), now)))
+})
+
+boardRoutes.post('/boards/:id/articles', async (ctx) => {
+  const input = await readBody(ctx, artInSchema)
+  const now = Date.now()
+  return ctx.json(addStudyArt(boardIdOf(readId(ctx, ID_PARAM), now), input.articleId, now))
+})
+
+boardRoutes.delete('/boards/:id/articles/:articleId', (ctx) => {
+  const now = Date.now()
+  const boardId = boardIdOf(readId(ctx, ID_PARAM), now)
+  return ctx.json(dropStudyArt(boardId, readId(ctx, ART_PARAM), now))
+})
+
+boardRoutes.post('/boards/:id/group', async (ctx) => {
+  const input = await readBody(ctx, groupInSchema)
+  const now = Date.now()
+  return ctx.json(studyView(groupNodes(boardIdOf(readId(ctx, ID_PARAM), now), input, now)))
+})
+
+boardRoutes.post('/boards/:id/merge', async (ctx) => {
+  const input = await readBody(ctx, mergeInSchema)
+  const now = Date.now()
+  return ctx.json(studyView(mergeNodes(boardIdOf(readId(ctx, ID_PARAM), now), input, now)))
+})
+
+// mode 目前只有 article（按来源文章归组）
+boardRoutes.post('/boards/:id/auto-group', async (ctx) => {
+  await readBody(ctx, autoGroupSchema)
+  const now = Date.now()
+  return ctx.json(studyView(autoGroup(boardIdOf(readId(ctx, ID_PARAM), now), now)))
 })
 
 boardRoutes.post('/boards/:id/nodes', async (ctx) => {
@@ -50,7 +97,14 @@ boardRoutes.patch('/boards/:id/nodes/:nodeId', async (ctx) => {
 boardRoutes.delete('/boards/:id/nodes/:nodeId', (ctx) => {
   const now = Date.now()
   const boardId = boardIdOf(readId(ctx, ID_PARAM), now)
-  return ctx.json(dropNode(boardId, readId(ctx, NODE_PARAM), now))
+  return ctx.json(studyView(dropNode(boardId, readId(ctx, NODE_PARAM), now)))
+})
+
+boardRoutes.post('/boards/:id/nodes/:nodeId/move', async (ctx) => {
+  const input = await readBody(ctx, moveInSchema)
+  const now = Date.now()
+  const boardId = boardIdOf(readId(ctx, ID_PARAM), now)
+  return ctx.json(studyView(moveNode(boardId, readId(ctx, NODE_PARAM), input, now)))
 })
 
 boardRoutes.post('/boards/:id/nodes/:nodeId/to-card', async (ctx) => {
@@ -68,5 +122,5 @@ boardRoutes.post('/boards/:id/edges', async (ctx) => {
 boardRoutes.delete('/boards/:id/edges/:edgeId', (ctx) => {
   const now = Date.now()
   const boardId = boardIdOf(readId(ctx, ID_PARAM), now)
-  return ctx.json(dropEdge(boardId, readId(ctx, EDGE_PARAM), now))
+  return ctx.json(studyView(dropEdge(boardId, readId(ctx, EDGE_PARAM), now)))
 })

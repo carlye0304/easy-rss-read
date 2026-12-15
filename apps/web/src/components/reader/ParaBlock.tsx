@@ -4,11 +4,14 @@ import type { CardMark, ExcerptMark, Para, ParaTrans, WordMark } from '@easy-rss
 import type { RailTarget } from '@/components/reader/SentRail'
 import { SentenceSpan } from '@/components/reader/SentenceSpan'
 import type { WordTap } from '@/components/reader/SentenceSpan'
-import { estLines, findCardMark, findExcerpt } from '@/domain/words'
+import { findSentHit } from '@/domain/studio/split'
+import type { HitIndex } from '@/domain/studio/split'
+import { estLines, findCardMark } from '@/domain/words'
 
 export interface ParaBlockProps {
   readonly para: Para
   readonly boardId: string | null
+  readonly hits: HitIndex
   readonly marks: ReadonlyMap<string, WordMark>
   readonly cards: readonly CardMark[]
   readonly excerpts: readonly ExcerptMark[]
@@ -20,8 +23,10 @@ export interface ParaBlockProps {
   readonly hoverSid: string | null
   readonly focusSid: string | null
   readonly pulseSid: string | null
+  readonly sweepSid: string | null
   readonly onHover: (target: RailTarget | null) => void
   readonly onWord: (tap: WordTap) => void
+  readonly onLocate: (nodeId: string) => void
   readonly onUnpin: (pid: string, sid: string, text: string) => void
   readonly onCard: (sid: string) => void
   readonly onExcerpt: (pid: string, sid: string) => void
@@ -76,7 +81,10 @@ function SentenceList(props: ParaBlockProps): ReactElement {
   return (
     <>
       {sents.map((sent) => {
-        const excerpt = findExcerpt(props.excerpts, props.para.pid, sent.sid, props.boardId)
+        const hit = findSentHit(props.hits, props.excerpts, props.boardId, {
+          pid: props.para.pid,
+          sid: sent.sid,
+        })
         const card = findCardMark(props.cards, sent.sid)
         return (
           <SentenceSpan
@@ -89,11 +97,14 @@ function SentenceList(props: ParaBlockProps): ReactElement {
             hovered={props.hoverSid === sent.sid}
             focused={props.focusSid === sent.sid}
             pulsing={props.pulseSid === sent.sid}
+            sweeping={props.sweepSid === sent.sid}
             inCard={Boolean(card)}
-            boardColor={excerpt?.color ?? null}
+            nodeId={hit?.nodeId ?? null}
+            boardColor={hit?.color ?? null}
             pinned={props.sentPin[sent.sid]}
             onHover={props.onHover}
             onWord={props.onWord}
+            onLocate={props.onLocate}
             onUnpin={props.onUnpin}
             onCard={props.onCard}
             onExcerpt={props.onExcerpt}

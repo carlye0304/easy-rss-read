@@ -27,11 +27,14 @@ export interface SentenceSpanProps {
   readonly hovered: boolean
   readonly focused: boolean
   readonly pulsing: boolean
+  readonly sweeping: boolean
   readonly inCard: boolean
+  readonly nodeId: string | null
   readonly boardColor: string | null
   readonly pinned: string | undefined
   readonly onHover: (target: RailTarget | null) => void
   readonly onWord: (tap: WordTap) => void
+  readonly onLocate: (nodeId: string) => void
   readonly onUnpin: (pid: string, sid: string, text: string) => void
   readonly onCard: (sid: string) => void
   readonly onExcerpt: (pid: string, sid: string) => void
@@ -63,11 +66,13 @@ export function SentenceSpan(props: SentenceSpanProps): ReactElement {
       data-hover={props.hovered || props.focused || undefined}
       data-focus={props.focused || undefined}
       data-pulse={props.pulsing || undefined}
+      data-sweep={props.sweeping || undefined}
       data-card={props.inCard || undefined}
       data-excerpt={Boolean(props.boardColor) || undefined}
       data-swiping={swipe.dx !== 0 || undefined}
       style={_sentStyle(props.boardColor, swipe.dx)}
       onMouseEnter={() => { _emitHover(spanRef.current, props) }}
+      onClick={(ev) => { _onSpanTap(ev, props, swipe.swipedRef) }}
       onPointerDown={swipe.onDown}
       onPointerMove={swipe.onMove}
       onPointerUp={swipe.onEnd}
@@ -101,11 +106,10 @@ function SentInner({
           lower={piece.lower}
           marks={props.marks}
           active={props.inScope && piece.lower === props.activeWord}
-          onTap={(ev, raw) => {
-            if (swipedRef.current) {
-              swipedRef.current = false
-              return
-            }
+          onTap={(ev, raw, marked) => {
+            _tapPiece(ev, raw, marked, props, swipedRef)
+          }}
+          onDbl={(ev, raw) => {
             _fireWord(ev, raw, props)
           }}
         />
@@ -134,10 +138,11 @@ interface PieceProps {
   readonly lower: string | null
   readonly marks: ReadonlyMap<string, WordMark>
   readonly active: boolean
-  readonly onTap: (ev: MouseEvent<HTMLSpanElement>, word: string) => void
+  readonly onTap: (ev: MouseEvent<HTMLSpanElement>, word: string, marked: boolean) => void
+  readonly onDbl: (ev: MouseEvent<HTMLSpanElement>, word: string) => void
 }
 
-function PieceNode({ text, lower, marks, active, onTap }: PieceProps): ReactElement {
+function PieceNode({ text, lower, marks, active, onTap, onDbl }: PieceProps): ReactElement {
   if (!lower) {
     return <>{text}</>
   }
@@ -148,7 +153,8 @@ function PieceNode({ text, lower, marks, active, onTap }: PieceProps): ReactElem
       data-word={lower}
       data-state={state || undefined}
       data-active={active || undefined}
-      onClick={(ev) => { onTap(ev, text) }}
+      onClick={(ev) => { onTap(ev, text, Boolean(state) || active) }}
+      onDoubleClick={(ev) => { onDbl(ev, text) }}
     >
       {text}
     </span>
@@ -175,6 +181,45 @@ function SwipeBadge({
       {dx > 0 ? <LayersPlus done={inCard} size={18} /> : <NetworkPlus done={excerpted} size={18} />}
     </span>
   )
+}
+
+function _onSpanTap(
+  ev: MouseEvent<HTMLSpanElement>,
+  props: SentenceSpanProps,
+  swipedRef: { current: boolean },
+): void {
+  if (swipedRef.current) {
+    swipedRef.current = false
+    return
+  }
+  if (!props.nodeId || _hasSelection()) {
+    return
+  }
+  ev.stopPropagation()
+  props.onLocate(props.nodeId)
+}
+
+function _tapPiece(
+  ev: MouseEvent<HTMLSpanElement>,
+  raw: string,
+  marked: boolean,
+  props: SentenceSpanProps,
+  swipedRef: { current: boolean },
+): void {
+  if (swipedRef.current) {
+    swipedRef.current = false
+    return
+  }
+  // 已荧光高亮的句子单击优先定位右侧节点；按住 Alt、双击或点已标下划线的生词仍可查词
+  if (props.nodeId && !ev.altKey && !marked && !props.inScope) {
+    if (_hasSelection()) {
+      return
+    }
+    ev.stopPropagation()
+    props.onLocate(props.nodeId)
+    return
+  }
+  _fireWord(ev, raw, props)
 }
 
 function _emitHover(el: HTMLSpanElement | null, props: SentenceSpanProps): void {
@@ -208,13 +253,16 @@ function _sentStyle(
   return style
 }
 
+function _hasSelection(): boolean {
+  return Boolean(window.getSelection()?.toString().trim())
+}
+
 function _fireWord(
   ev: MouseEvent<HTMLSpanElement>,
   word: string,
   props: SentenceSpanProps,
 ): void {
-  const sel = window.getSelection()?.toString().trim()
-  if (sel) {
+  if (_hasSelection()) {
     return
   }
   ev.stopPropagation()

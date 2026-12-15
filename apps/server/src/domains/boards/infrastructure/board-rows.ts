@@ -9,7 +9,8 @@ export interface BoardFields {
 }
 
 const COLS = `b.id, b.name, b.color, b.created_at, b.updated_at,
-  (SELECT COUNT(*) FROM map_nodes n WHERE n.board_id = b.id) AS node_count`
+  (SELECT COUNT(*) FROM map_nodes n WHERE n.board_id = b.id) AS node_count,
+  (SELECT COUNT(*) FROM board_articles a WHERE a.board_id = b.id) AS art_count`
 
 const INSERT_SQL = `INSERT INTO boards (id, name, color, created_at, updated_at)
   VALUES (@id, @name, @color, @createdAt, @updatedAt)`
@@ -27,6 +28,7 @@ const rowSchema = z.object({
   created_at: z.number(),
   updated_at: z.number(),
   node_count: z.number(),
+  art_count: z.number(),
 })
 
 const countSchema = z.object({ n: z.number() })
@@ -67,6 +69,7 @@ function _toBoard(row: BoardRow): Board {
     name: row.name,
     color: row.color,
     nodeCount: row.node_count,
+    artCount: row.art_count,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

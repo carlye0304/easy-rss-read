@@ -1,14 +1,20 @@
-import { VIEW_MODE, WORD_STATE } from '@easy-rss/shared'
+import { WORD_STATE } from '@easy-rss/shared'
 import type { ArtDetail, Card, CardMark, LookupRes, WordMark } from '@easy-rss/shared'
-import { CURRENT_BOARD, addNode } from '@/api/boards'
+import { CURRENT_BOARD, addNode, fetchBoard } from '@/api/boards'
 import { dropTarget, lookupWord, saveCard } from '@/api/study'
-import { ROOT_ROUTE } from '@/domain/route'
-import { findCardMark, findExcerpt } from '@/domain/words'
-import { appStore, go } from '@/store/app-store'
-import { boardStore, pickNode, reloadBoard } from '@/store/board-store'
-import { flashTab, readerStore } from '@/store/reader-store'
+import { findSentHit, indexNodeHits } from '@/domain/studio/split'
+import { findCardMark } from '@/domain/words'
+import { appStore, openReview } from '@/store/app-store'
+import { applyView, boardStore, reloadBoard, revealNode } from '@/store/board-store'
+import { bumpCardBadge, flashSweep, readerStore } from '@/store/reader-store'
 import type { BubbleBox } from '@/store/reader-store'
 import { applyStats } from '@/store/review-store'
+import { FLY_KIND, flyFromSent } from '@/util/fly'
+
+const REVIEW_FLY_SEL = '[data-fly="review"]'
+const ROOMS_SEL = '.rooms'
+const SHEET_SEL = '.studio-sheet'
+const DEFAULT_HUE = 'yellow'
 
 export interface LookInput {
   readonly word: string
@@ -67,21 +73,22 @@ export async function toggleCardAt(sid: string, word?: string): Promise<void> {
   if (!detail) {
     return
   }
-  const existing = findCardMark(detail.cards, sid)
-  const look = readerStore.get().look
-  const lemma = look?.info?.lemma.toLowerCase()
-  if (word && existing && lemma && existing.lemmas.includes(lemma)) {
-    await _dropWordMark(detail, existing.cardId, lemma, sid)
-    return
-  }
-  if (!word && existing) {
-    go({ ...ROOT_ROUTE, mode: VIEW_MODE.REVIEW, cardId: existing.cardId })
+  if (await _tryHandleSaved(detail, sid, word)) {
     return
   }
   const saved = await saveCard({ articleId: detail.id, sid, word })
   applyStats(saved.stats)
   _mergeSavedCard(saved.card, sid)
-  flashTab(VIEW_MODE.REVIEW)
+  if (!saved.merged) {
+    flyFromSent({
+      sid,
+      toSel: REVIEW_FLY_SEL,
+      fallbackSel: ROOMS_SEL,
+      color: detail.color,
+      kind: FLY_KIND.CARD,
+      onDone: bumpCardBadge,
+    })
+  }
 }
 
 export async function toggleExcerptAt(pid: string, sid: string): Promise<void> {
@@ -89,13 +96,13 @@ export async function toggleExcerptAt(pid: string, sid: string): Promise<void> {
   if (!detail) {
     return
   }
-  const boardId = boardStore.get().board?.id ?? appStore.get().prefs.boardId
-  const existing = findExcerpt(detail.excerpts, pid, sid, boardId)
+  const boardId = _activeBoardId()
+  const existing = _findSavedHit(detail, boardId, pid, sid)
   if (existing) {
-    _focusNode(existing.boardId, existing.nodeId)
+    revealNode(existing.nodeId)
     return
   }
-  await _createExcerpt(detail.id, pid, sid)
+  await _createExcerpt(detail, boardId, pid, sid)
 }
 
 function _applyLookRes(rawWord: string, info: LookupRes): void {
@@ -196,41 +203,79 @@ async function _dropWordMark(
   readerStore.set({ detail: { ...cur, cards, words }, look: nextLook })
 }
 
-const MOBILE_W = 768
-
-function _focusNode(boardId: string, nodeId: string): void {
-  pickNode(nodeId)
-  if (window.innerWidth < MOBILE_W) {
-    go({ ...ROOT_ROUTE, mode: VIEW_MODE.BOARD, boardId, nodeId })
-    return
-  }
-  if (!appStore.get().dock) {
-    appStore.set({ dock: true })
-  }
-  flashTab(VIEW_MODE.BOARD)
-}
-
-async function _createExcerpt(artId: string, pid: string, sid: string): Promise<void> {
-  const parentId = appStore.get().dock
-    ? (boardStore.get().selectedId ?? undefined)
-    : undefined
-  const saved = await addNode(CURRENT_BOARD, {
-    anchor: { articleId: artId, pid, sid },
+async function _createExcerpt(
+  detail: ArtDetail,
+  boardId: string | null,
+  pid: string,
+  sid: string,
+): Promise<void> {
+  flashSweep(sid)
+  const parentId = boardStore.get().mountId ?? undefined
+  const saved = await addNode(boardId ?? CURRENT_BOARD, {
+    anchor: { articleId: detail.id, pid, sid },
     parentId,
   })
   const cur = readerStore.get().detail
-  if (cur?.id === artId) {
+  if (cur?.id === detail.id) {
     const item = {
       pid,
       sid,
       nodeId: saved.node.id,
       boardId: saved.board.id,
-      color: saved.board.color,
+      color: saved.node.tagColor || saved.board.color,
     }
     readerStore.set({
       detail: { ...cur, excerpts: [...cur.excerpts, item] },
     })
   }
-  void reloadBoard()
-  flashTab(VIEW_MODE.BOARD)
+  const view = await fetchBoard(saved.board.id).catch(() => null)
+  if (view) {
+    applyView(view)
+  } else {
+    void reloadBoard()
+  }
+  flyFromSent({
+    sid,
+    toSel: `[data-node-id="${saved.node.id}"]`,
+    fallbackSel: SHEET_SEL,
+    color: detail.color,
+    kind: FLY_KIND.DOT,
+  })
+}
+
+async function _tryHandleSaved(
+  detail: ArtDetail,
+  sid: string,
+  word: string | undefined,
+): Promise<boolean> {
+  const existing = findCardMark(detail.cards, sid)
+  if (!existing) {
+    return false
+  }
+  if (!word) {
+    openReview(appStore.get().route.boardId)
+    return true
+  }
+  const lemma = readerStore.get().look?.info?.lemma.toLowerCase()
+  if (lemma && existing.lemmas.includes(lemma)) {
+    await _dropWordMark(detail, existing.cardId, lemma, sid)
+    return true
+  }
+  return false
+}
+
+function _activeBoardId(): string | null {
+  const snap = boardStore.get()
+  return snap.view?.board.id ?? snap.board?.id ?? appStore.get().prefs.boardId
+}
+
+function _findSavedHit(
+  detail: ArtDetail,
+  boardId: string | null,
+  pid: string,
+  sid: string,
+): { readonly nodeId: string } | null {
+  const snap = boardStore.get()
+  const hits = indexNodeHits(snap.view?.nodes ?? [], detail.id, snap.board?.color ?? DEFAULT_HUE)
+  return findSentHit(hits, detail.excerpts, boardId, { pid, sid })
 }

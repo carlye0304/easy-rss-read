@@ -1,15 +1,14 @@
 import { Hono } from 'hono'
 import { cardInSchema, cardQuerySchema, cleanInSchema, lookupInSchema, reviewInSchema, transInSchema } from '@easy-rss/shared'
-import { getCard, listCards } from '@/domains/cards/application/cards'
-import { reviewCard } from '@/domains/cards/application/review'
+import { getCard } from '@/domains/cards/application/cards'
+import { reviewCard, undoReview } from '@/domains/cards/application/review'
 import { makeCard, removeCard, removeTarget } from '@/flows/make-card'
 import { cleanFor, lookupFor, translateFor } from '@/flows/reading'
+import { cardPeek, deckCards } from '@/flows/review-deck'
 import { readBody, readId, readQuery } from '@/routes/body'
 
 const ID_PARAM = 'id'
 const LEMMA_PARAM = 'lemma'
-const DUE_FLAG = '1'
-const CARD_LIMIT = 200
 
 export const studyRoutes = new Hono()
 
@@ -29,9 +28,7 @@ studyRoutes.post('/ai/lookup', async (ctx) => {
 })
 
 studyRoutes.get('/cards', (ctx) => {
-  const query = readQuery(ctx, cardQuerySchema)
-  const limit = query.limit ? Number(query.limit) : CARD_LIMIT
-  return ctx.json(listCards({ due: query.due === DUE_FLAG, limit, now: Date.now() }))
+  return ctx.json(deckCards(readQuery(ctx, cardQuerySchema), Date.now()))
 })
 
 studyRoutes.post('/cards', async (ctx) => {
@@ -45,6 +42,10 @@ studyRoutes.post('/cards/:id/review', async (ctx) => {
   const input = await readBody(ctx, reviewInSchema)
   return ctx.json(reviewCard(readId(ctx, ID_PARAM), input.grade, Date.now()))
 })
+
+studyRoutes.post('/cards/:id/undo', (ctx) => ctx.json(undoReview(readId(ctx, ID_PARAM), Date.now())))
+
+studyRoutes.get('/cards/:id/context', (ctx) => ctx.json(cardPeek(readId(ctx, ID_PARAM), Date.now())))
 
 studyRoutes.delete('/cards/:id', (ctx) => ctx.json(removeCard(readId(ctx, ID_PARAM), Date.now())))
 

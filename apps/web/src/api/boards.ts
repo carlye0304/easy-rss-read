@@ -1,3 +1,4 @@
+import { GROUP_MODE } from '@easy-rss/shared'
 import {
   boardListSchema,
   boardSchema,
@@ -9,16 +10,18 @@ import {
 } from '@easy-rss/shared'
 import type {
   Board,
-  BoardEdit,
   BoardIn,
   BoardList,
   BoardView,
   EdgeIn,
+  GroupIn,
   MapEdge,
   MapNode,
+  MergeIn,
   NodeCard,
   NodeEdit,
   NodeIn,
+  NodeMoveIn,
   NodeSaved,
 } from '@easy-rss/shared'
 import { HTTP, request, seg } from '@/api/client'
@@ -41,13 +44,6 @@ export async function createBoard(input: BoardIn): Promise<Board> {
 
 export async function fetchBoard(id: string): Promise<BoardView> {
   return request(_boardUrl(id), boardViewSchema)
-}
-
-export async function editBoard(id: string, input: BoardEdit): Promise<Board> {
-  return request(_boardUrl(id), boardSchema, {
-    method: HTTP.PATCH,
-    body: input,
-  })
 }
 
 export async function addNode(boardId: string, input: NodeIn): Promise<NodeSaved> {
@@ -88,8 +84,47 @@ export async function dropEdge(boardId: string, edgeId: string): Promise<BoardVi
   })
 }
 
-export async function layoutBoard(boardId: string): Promise<BoardView> {
-  return request(`${_boardUrl(boardId)}/layout`, boardViewSchema, { method: HTTP.POST })
+// 学习集收入 / 移出文章（移出保留已有摘录节点）
+export async function addBoardArt(boardId: string, articleId: string): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/articles`, boardViewSchema, {
+    method: HTTP.POST,
+    body: { articleId },
+  })
+}
+
+export async function dropBoardArt(boardId: string, articleId: string): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/articles/${seg(articleId)}`, boardViewSchema, {
+    method: HTTP.DELETE,
+  })
+}
+
+// 拖拽成子 / 同级排序 / 升降级统一走 move
+export async function moveNode(boardId: string, nodeId: string, input: NodeMoveIn): Promise<BoardView> {
+  return request(`${_nodeUrl(boardId, nodeId)}/move`, boardViewSchema, {
+    method: HTTP.POST,
+    body: input,
+  })
+}
+
+export async function groupNodes(boardId: string, input: GroupIn): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/group`, boardViewSchema, {
+    method: HTTP.POST,
+    body: input,
+  })
+}
+
+export async function mergeNodes(boardId: string, input: MergeIn): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/merge`, boardViewSchema, {
+    method: HTTP.POST,
+    body: input,
+  })
+}
+
+export async function autoGroup(boardId: string): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/auto-group`, boardViewSchema, {
+    method: HTTP.POST,
+    body: { mode: GROUP_MODE.ARTICLE },
+  })
 }
 
 function _boardUrl(id: string): string {

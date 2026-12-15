@@ -31,6 +31,7 @@ export interface SyncOpts {
   readonly articleId: string | null
   readonly pid: string | null
   readonly sid: string | null
+  readonly pulseAt: number
   readonly detail: ArtDetail | null
   readonly cleanOn: boolean
   readonly bilingual: boolean
@@ -51,7 +52,7 @@ export interface ScrollInput {
 }
 
 export function useReaderPos(opts: SyncOpts): void {
-  const { articleId, pid, sid, detail, viewRef, lockRef, anchorRef } = opts
+  const { articleId, pid, sid, pulseAt, detail, viewRef, lockRef, anchorRef } = opts
   const detailId = detail?.id ?? null
   const savedPid = detail?.readPos?.pid ?? null
   const restoredRef = useRef<string | null>(null)
@@ -67,7 +68,7 @@ export function useReaderPos(opts: SyncOpts): void {
     if (!host || !detailId || detailId !== articleId) {
       return undefined
     }
-    const key = `${detailId}:${pid ?? ''}:${sid ?? ''}`
+    const key = `${detailId}:${pid ?? ''}:${sid ?? ''}:${String(pulseAt)}`
     if (restoredRef.current === key) {
       return undefined
     }
@@ -75,7 +76,7 @@ export function useReaderPos(opts: SyncOpts): void {
     _lockScroll(lockRef)
     const target = _findAnchorEl(host, sid, pid, savedPid)
     if (target) {
-      target.scrollIntoView(BLOCK_CENTER)
+      target.scrollIntoView(_scrollOpts(Boolean(sid || pid)))
     } else {
       host.scrollTop = 0
     }
@@ -87,7 +88,7 @@ export function useReaderPos(opts: SyncOpts): void {
     return () => {
       clearTimeout(timer)
     }
-  }, [detailId, articleId, pid, sid, savedPid, viewRef, lockRef, anchorRef])
+  }, [detailId, articleId, pid, sid, pulseAt, savedPid, viewRef, lockRef, anchorRef])
 
   _useReflow(opts)
   _useSheetDodge(opts.lookBoxBottom, viewRef, lockRef)
@@ -246,4 +247,14 @@ function _findAnchorEl(
     return host.querySelector(`[data-pid="${CSS.escape(targetPid)}"]`)
   }
   return null
+}
+
+const REDUCE_Q = '(prefers-reduced-motion: reduce)'
+const SMOOTH_CENTER: ScrollIntoViewOptions = { block: 'center', behavior: 'smooth' }
+
+function _scrollOpts(explicit: boolean): ScrollIntoViewOptions {
+  if (!explicit || window.matchMedia(REDUCE_Q).matches) {
+    return BLOCK_CENTER
+  }
+  return SMOOTH_CENTER
 }

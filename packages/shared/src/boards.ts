@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { EDGE_KIND, NODE_KIND } from './domain/anchor'
+import { EDGE_KIND, GROUP_MODE, NODE_KIND } from './domain/anchor'
 import { anchorSchema } from './feeds'
 import { cardSchema } from './cards'
 
@@ -8,14 +8,31 @@ const NAME_MAX = 80
 const COLOR_MAX = 16
 const TEXT_MAX = 4000
 const COORD_MAX = 1_000_000
+const ORDER_MAX = 100_000
+const PICK_MIN = 2
+const PICK_MAX = 500
 
 const coordSchema = z.number().min(-COORD_MAX).max(COORD_MAX)
+const idSchema = z.string().trim().min(1).max(ID_MAX)
+const orderSchema = z.number().int().min(0).max(ORDER_MAX)
+const pickSchema = z.array(idSchema).min(PICK_MIN).max(PICK_MAX)
+
+// 书架封面卡上叠放展示的文章缩略
+export const boardPeekSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  color: z.string(),
+})
+
+export type BoardPeek = z.infer<typeof boardPeekSchema>
 
 export const boardSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
   nodeCount: z.number().int().nonnegative(),
+  artCount: z.number().int().nonnegative(),
+  previewArts: z.array(boardPeekSchema).optional(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
 })
@@ -28,6 +45,28 @@ export const boardListSchema = z.object({
 })
 
 export type BoardList = z.infer<typeof boardListSchema>
+
+// 学习集已收入的文章；count = 该文在本画板里的摘录数（含合并进其他卡片的附加摘录）
+export const boardArtSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  feedTitle: z.string(),
+  color: z.string(),
+  count: z.number().int().nonnegative(),
+  addedAt: z.number().int(),
+})
+
+export type BoardArt = z.infer<typeof boardArtSchema>
+
+// 合并卡片后保留下来的跨篇摘录，各自带回跳位置与来源色
+export const mergedSchema = z.object({
+  text: z.string(),
+  anchor: anchorSchema.nullable(),
+  title: z.string(),
+  color: z.string(),
+})
+
+export type MergedItem = z.infer<typeof mergedSchema>
 
 export const mapNodeSchema = z.object({
   id: z.string(),
@@ -43,6 +82,14 @@ export const mapNodeSchema = z.object({
   y: z.number(),
   cardId: z.string().nullable(),
   inbox: z.boolean(),
+  parentId: z.string().nullable(),
+  sortOrder: z.number().int(),
+  collapsed: z.boolean(),
+  cardTitle: z.string(),
+  note: z.string(),
+  tagColor: z.string(),
+  isFrame: z.boolean(),
+  extras: z.array(mergedSchema),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
 })
@@ -63,6 +110,7 @@ export const boardViewSchema = z.object({
   board: boardSchema,
   nodes: z.array(mapNodeSchema),
   edges: z.array(mapEdgeSchema),
+  articles: z.array(boardArtSchema),
 })
 
 export type BoardView = z.infer<typeof boardViewSchema>
@@ -86,7 +134,12 @@ export const nodeInSchema = z.strictObject({
   text: z.string().trim().max(TEXT_MAX).optional(),
   summary: z.string().trim().max(TEXT_MAX).optional(),
   anchor: anchorSchema.optional(),
-  parentId: z.string().trim().min(1).max(ID_MAX).optional(),
+  parentId: idSchema.optional(),
+  sortOrder: orderSchema.optional(),
+  cardTitle: z.string().trim().max(NAME_MAX).optional(),
+  note: z.string().trim().max(TEXT_MAX).optional(),
+  tagColor: z.string().trim().max(COLOR_MAX).optional(),
+  isFrame: z.boolean().optional(),
   x: coordSchema.optional(),
   y: coordSchema.optional(),
 })
@@ -100,17 +153,61 @@ export const nodeEditSchema = z.strictObject({
   x: coordSchema.optional(),
   y: coordSchema.optional(),
   inbox: z.boolean().optional(),
+  cardTitle: z.string().trim().max(NAME_MAX).optional(),
+  note: z.string().trim().max(TEXT_MAX).optional(),
+  tagColor: z.string().trim().max(COLOR_MAX).optional(),
+  collapsed: z.boolean().optional(),
+  isFrame: z.boolean().optional(),
+  parentId: idSchema.nullable().optional(),
+  sortOrder: orderSchema.optional(),
 })
 
 export type NodeEdit = z.infer<typeof nodeEditSchema>
 
 export const edgeInSchema = z.strictObject({
-  from: z.string().trim().min(1).max(ID_MAX),
-  to: z.string().trim().min(1).max(ID_MAX),
+  from: idSchema,
+  to: idSchema,
   kind: z.nativeEnum(EDGE_KIND).optional(),
 })
 
 export type EdgeIn = z.infer<typeof edgeInSchema>
+
+export const artInSchema = z.strictObject({
+  articleId: idSchema,
+})
+
+export type BoardArtIn = z.infer<typeof artInSchema>
+
+// parentId = null 表示移成根节点；index 省略 = 排到新兄弟末尾
+export const moveInSchema = z.strictObject({
+  parentId: idSchema.nullable(),
+  index: orderSchema.optional(),
+})
+
+export type NodeMoveIn = z.infer<typeof moveInSchema>
+
+export const groupInSchema = z.strictObject({
+  nodeIds: pickSchema,
+  title: z.string().trim().max(NAME_MAX).optional(),
+  isFrame: z.boolean().optional(),
+  tagColor: z.string().trim().max(COLOR_MAX).optional(),
+})
+
+export type GroupIn = z.infer<typeof groupInSchema>
+
+// targetId 省略 = 合并到 nodeIds 第一个节点
+export const mergeInSchema = z.strictObject({
+  nodeIds: pickSchema,
+  targetId: idSchema.optional(),
+})
+
+export type MergeIn = z.infer<typeof mergeInSchema>
+
+export const autoGroupSchema = z.strictObject({
+  mode: z.nativeEnum(GROUP_MODE),
+})
+
+export type AutoGroupIn = z.infer<typeof autoGroupSchema>
 
 export const nodeSavedSchema = z.object({
   board: boardSchema,

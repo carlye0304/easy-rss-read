@@ -1,145 +1,78 @@
 import type { ReactElement } from 'react'
+import { BrandMark, TypeGlyph } from '@/components/chrome/Glyphs'
 import { KeySheet } from '@/components/chrome/KeySheet'
-import { ModeTabs } from '@/components/chrome/ModeTabs'
-import { TopBar } from '@/components/chrome/TopBar'
+import { RoomSwitcher } from '@/components/chrome/RoomSwitcher'
 import { TypePanel } from '@/components/chrome/TypePanel'
 import { UndoPill } from '@/components/chrome/UndoPill'
-import { LibraryPane } from '@/components/library/LibraryPane'
-import { BoardView } from '@/views/board/BoardView'
+import { BoardPanel } from '@/views/board/BoardPanel'
 import { ReaderView } from '@/views/reader/ReaderView'
 import { ReviewView } from '@/views/review/ReviewView'
+import { ShelfView } from '@/views/shelf/ShelfView'
+import { StudioView } from '@/views/studio/StudioView'
 import { shellAct, useShell } from '@/views/useShell'
 import type { ShellModel } from '@/views/useShell'
 
 export function Shell(): ReactElement {
   const model = useShell()
   const { app, feeds, reader, review } = model
-  const mode = app.route.mode
-  const hasArticle = Boolean(app.route.articleId)
+  const room = app.route.room
   const dueCount = review.stats?.dueCount ?? 0
-  const doneToday = review.stats?.doneToday ?? 0
-  const hideBar = model.isMobile && shellAct.isRead(mode) && hasArticle && model.scrollDown
 
   return (
     <div
       className="shell"
       data-native={String(model.isNative)}
-      data-mode={mode}
+      data-room={room}
       data-lookup={Boolean(reader.look) || undefined}
     >
       {feeds.syncing ? <div className="sync-bar" aria-hidden="true" /> : null}
-      <ShellTop model={model} hideBar={hideBar} dueCount={dueCount} doneToday={doneToday} />
-      <MainStage model={model} />
-      <div className="float-nav">
-        <ModeTabs
-          mode={mode}
-          dueCount={dueCount}
-          doneToday={doneToday}
-          boardColor={model.boardHue}
-          floating
-          compact={hideBar}
-          bump={reader.bump}
-          onSelect={model.onSelectMode}
-        />
-      </div>
+      <RoomSwitcher
+        room={room}
+        dueCount={dueCount}
+        bump={reader.cardBump}
+        onRoom={model.onSelectRoom}
+      />
+      <RoomStage model={model} />
       <ShellPopovers model={model} />
     </div>
   )
 }
 
-function ShellTop({
-  model,
-  hideBar,
-  dueCount,
-  doneToday,
-}: {
-  readonly model: ShellModel
-  readonly hideBar: boolean
-  readonly dueCount: number
-  readonly doneToday: number
-}): ReactElement {
-  const { app, feeds, reader } = model
-  const mode = app.route.mode
-  const tabs = (
-    <ModeTabs mode={mode} dueCount={dueCount} doneToday={doneToday} boardColor={model.boardHue} bump={reader.bump} onSelect={model.onSelectMode} />
-  )
-  return (
-    <TopBar
-      mode={mode}
-      hasArticle={Boolean(app.route.articleId)}
-      sideOpen={app.side}
-      dockOpen={app.dock}
-      scope={app.prefs.scope}
-      syncing={feeds.syncing}
-      syncErr={feeds.syncErr}
-      cleanOn={reader.detail?.cleanOn ?? true}
-      cleanReady={reader.cleanReady}
-      bilingual={app.prefs.bilingual}
-      transErr={reader.transErr}
-      starred={reader.detail?.starred ?? false}
-      typeOpen={shellAct.isTypeOpen(app.panel)}
-      hideMobile={hideBar}
-      tabs={tabs}
-      onBack={shellAct.openBack}
-      onSide={shellAct.toggleSide}
-      onScope={shellAct.setScope}
-      onSync={model.onSyncPress}
-      onClean={shellAct.toggleClean}
-      onTrans={shellAct.toggleBilingual}
-      onType={shellAct.toggleType}
-      onStar={shellAct.toggleArtStar}
-      onDock={shellAct.toggleDock}
-    />
-  )
-}
-
-function MainStage({ model }: { readonly model: ShellModel }): ReactElement {
-  const mode = model.app.route.mode
-  if (shellAct.isReview(mode)) {
+function RoomStage({ model }: { readonly model: ShellModel }): ReactElement {
+  const room = model.app.route.room
+  if (shellAct.isReview(room)) {
     return (
-      <main className="workspace">
+      <main className="room-main">
         <ReviewView />
       </main>
     )
   }
-  if (!shellAct.isRead(mode)) {
+  if (shellAct.isShelf(room)) {
     return (
-      <main className="workspace">
-        <BoardView docked={false} />
+      <main className="room-main shelf-room room-enter">
+        <header className="topline shelf-top">
+          <BrandMark />
+          <button
+            type="button"
+            aria-label="Appearance"
+            title="Appearance"
+            aria-pressed={shellAct.isTypeOpen(model.app.panel)}
+            onClick={shellAct.toggleType}
+          >
+            <TypeGlyph />
+          </button>
+        </header>
+        <ShelfView />
       </main>
     )
   }
-  return <ReadStage model={model} />
-}
-
-function ReadStage({ model }: { readonly model: ShellModel }): ReactElement {
-  const { app, feeds } = model
-  const hasArt = Boolean(app.route.articleId)
-  const showLib = model.isMobile ? !hasArt : app.side
-  const showReader = !model.isMobile || hasArt
-  const showDock = !model.isMobile && app.dock
   return (
-    <main className="workspace">
-      {showLib ? (
-        <LibraryPane
-          feeds={feeds.feeds}
-          articles={feeds.articles}
-          activeFeedId={app.prefs.feedId}
-          activeArtId={app.route.articleId}
-          query={feeds.query}
-          loading={feeds.loading}
-          syncErr={feeds.syncErr}
-          now={Date.now()}
-          onFeed={shellAct.setFeed}
-          onQuery={shellAct.setQuery}
-          onOpen={model.onPickArt}
-          onRead={shellAct.toggleItemRead}
-          onStar={shellAct.toggleItemStar}
-        />
-      ) : null}
-      <div className="scrim" data-open={(model.isTablet && app.side) || undefined} onClick={shellAct.toggleSide} />
-      {showReader ? <ReaderView onScrollDown={model.setScrollDown} /> : null}
-      {showDock ? <BoardView docked /> : null}
+    <main className="room-main">
+      <StudioView
+        isMobile={model.isMobile}
+        renderReader={(onLocate) => <ReaderView onLocateNode={onLocate} />}
+        boardPane={<BoardPanel compact={model.isMobile} />}
+      />
     </main>
   )
 }

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { targetSchema } from '@easy-rss/shared'
 import type { Card, CardTarget, SrsState } from '@easy-rss/shared'
+import { SCOPE_SQL, scopeArgs } from '@/domains/cards/infrastructure/card-scope'
+import type { CardScope } from '@/domains/cards/infrastructure/card-scope'
 import { db } from '@/infra/db'
 
 // 卡片入库形态：比对外的 Card 少一个按当前时间算出的 next
@@ -21,10 +23,11 @@ const DELETE_SQL = 'DELETE FROM cards WHERE id = ?'
 const BY_ID_SQL = `SELECT ${COLS} FROM cards WHERE id = ?`
 const BY_SENT_SQL = `SELECT ${COLS} FROM cards WHERE article_id = ? AND sid = ?`
 const BY_ARTICLE_SQL = `SELECT ${COLS} FROM cards WHERE article_id = ? ORDER BY created_at, rowid`
-const DUE_SQL = `SELECT ${COLS} FROM cards WHERE reps > 0 AND due_at <= ?
-  ORDER BY due_at, rowid LIMIT ?`
-const FRESH_SQL = `SELECT ${COLS} FROM cards WHERE reps = 0 ORDER BY created_at, rowid LIMIT ?`
-const ALL_SQL = `SELECT ${COLS} FROM cards ORDER BY due_at, rowid LIMIT ?`
+const DUE_SQL = `SELECT ${COLS} FROM cards WHERE reps > 0 AND due_at <= @now AND ${SCOPE_SQL}
+  ORDER BY due_at, rowid LIMIT @limit`
+const FRESH_SQL = `SELECT ${COLS} FROM cards WHERE reps = 0 AND ${SCOPE_SQL}
+  ORDER BY created_at, rowid LIMIT @limit`
+const ALL_SQL = `SELECT ${COLS} FROM cards WHERE ${SCOPE_SQL} ORDER BY due_at, rowid LIMIT @limit`
 
 const rowSchema = z.object({
   id: z.string(),
@@ -85,17 +88,20 @@ export function readByArticle(articleId: string): CardBody[] {
 }
 
 // 已学过且到期的卡，按到期时间升序
-export function readDue(now: number, limit: number): CardBody[] {
-  return rowList.parse(db().prepare(DUE_SQL).all(now, limit)).map(_toBody)
+export function readDue(now: number, limit: number, scope: CardScope | null = null): CardBody[] {
+  const args = { ...scopeArgs(scope), now, limit }
+  return rowList.parse(db().prepare(DUE_SQL).all(args)).map(_toBody)
 }
 
 // 从未复习过的新卡，按制卡先后
-export function readFresh(limit: number): CardBody[] {
-  return rowList.parse(db().prepare(FRESH_SQL).all(limit)).map(_toBody)
+export function readFresh(limit: number, scope: CardScope | null = null): CardBody[] {
+  const args = { ...scopeArgs(scope), limit }
+  return rowList.parse(db().prepare(FRESH_SQL).all(args)).map(_toBody)
 }
 
-export function readAll(limit: number = ALL_ROWS): CardBody[] {
-  return rowList.parse(db().prepare(ALL_SQL).all(limit)).map(_toBody)
+export function readAll(limit: number = ALL_ROWS, scope: CardScope | null = null): CardBody[] {
+  const args = { ...scopeArgs(scope), limit }
+  return rowList.parse(db().prepare(ALL_SQL).all(args)).map(_toBody)
 }
 
 function _maybe(row: CardRow | undefined): CardBody | null {

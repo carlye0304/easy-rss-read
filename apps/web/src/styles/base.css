@@ -15,6 +15,22 @@ body,
   overscroll-behavior: none;
 }
 
+/* 全屏纸纤维只叠一层，禁止命中 */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fibre);
+  background: var(--noise);
+  opacity: var(--grain);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+[data-theme="dark"] body::after {
+  mix-blend-mode: screen;
+}
+
 body {
   color: var(--ink-1);
   background: var(--bg);
@@ -156,77 +172,4 @@ input::placeholder {
 .undo-ring circle {
   stroke-dasharray: 100;
   animation: drain 4s linear forwards;
-}
-
-.flight {
-  position: fixed;
-  z-index: 80;
-  pointer-events: none;
-  color: var(--accent);
-  font: 16px var(--serif);
-  max-width: 220px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes lift {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@keyframes bump {
-  40% {
-    transform: scale(1.35);
-  }
-}
-
-@keyframes drain {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: 100;
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes pulse {
-  0%,
-  18% {
-    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
-  }
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0s !important;
-    animation-duration: .001ms !important;
-    animation-delay: 0s !important;
-    scroll-behavior: auto !important;
-  }
 }

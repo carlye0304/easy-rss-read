@@ -7,12 +7,13 @@ import type { NodeDraft } from '@/domains/boards/application/nodes'
 import { getArticle } from '@/domains/feeds/application/articles'
 import { editPrefs, readPrefs } from '@/domains/feeds/application/prefs'
 import { ERR_CODE, HTTP_STATUS, fail } from '@/infra/errors'
+import { withPeeks } from '@/flows/study-set'
 import { findPara, findSentence } from '@/flows/text'
 
 export const CURRENT_BOARD = 'current'
 
 export function boardsFor(now: number): BoardList {
-  return listBoards(readPrefs(now).boardId, now)
+  return withPeeks(listBoards(readPrefs(now).boardId, now))
 }
 
 export function boardIdOf(ref: string, now: number): string {
@@ -45,6 +46,7 @@ function _excerptDraft(input: NodeIn): NodeDraft {
     fail(ERR_CODE.NOT_FOUND, 'Anchor text not found', HTTP_STATUS.NOT_FOUND)
   }
   return {
+    ...input,
     kind: NODE_KIND.EXCERPT,
     text,
     summary: input.summary ?? '',
@@ -52,14 +54,12 @@ function _excerptDraft(input: NodeIn): NodeDraft {
     sourceId: full.article.feedId,
     title: full.article.title,
     color: full.article.color,
-    parentId: input.parentId,
-    x: input.x,
-    y: input.y,
   }
 }
 
 function _topicDraft(input: NodeIn): NodeDraft {
   return {
+    ...input,
     kind: input.kind ?? NODE_KIND.TOPIC,
     text: input.text ?? '',
     summary: input.summary ?? '',
@@ -67,8 +67,5 @@ function _topicDraft(input: NodeIn): NodeDraft {
     sourceId: null,
     title: '',
     color: '',
-    parentId: input.parentId,
-    x: input.x,
-    y: input.y,
   }
 }

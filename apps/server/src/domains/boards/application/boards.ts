@@ -1,19 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { EDGE_KIND } from '@easy-rss/shared'
 import type { Board, BoardEdit, BoardIn, BoardList, BoardView, ExcerptMark } from '@easy-rss/shared'
-import { mustBoard, readView } from '@/domains/boards/application/view'
-import { layoutTree } from '@/domains/boards/domain/layout'
+import { mustBoard, readView, relayout } from '@/domains/boards/application/view'
 import { pickColor } from '@/domains/boards/domain/palette'
 import {
   countBoards,
   insertBoard,
   readBoard,
   readBoards,
-  touchBoard,
   updateBoard,
 } from '@/domains/boards/infrastructure/board-rows'
-import { readEdges } from '@/domains/boards/infrastructure/edge-rows'
-import { readMarks, readNodes, updateNode } from '@/domains/boards/infrastructure/node-rows'
+import { readMarks } from '@/domains/boards/infrastructure/node-rows'
 import { withTx } from '@/infra/db'
 
 // 无画板时自动建默认画板；currentId 不存在时回落到最近更新的画板
@@ -36,6 +32,7 @@ export function createBoard(input: BoardIn, now: number): Board {
     name: input.name ?? '',
     color: input.color || pickColor(countBoards()),
     nodeCount: 0,
+    artCount: 0,
     createdAt: now,
     updatedAt: now,
   }
@@ -59,23 +56,11 @@ export function getBoard(id: string): BoardView {
   return withTx((): BoardView => readView(id))
 }
 
-// 自动整理：收件区以外的节点按 child 边排成左→右的树，收件区节点保持不动
+// 自动整理：收件区以外的节点按父子层级与兄弟顺序排成左→右的树，收件区节点保持不动
 export function layoutBoard(boardId: string, now: number): BoardView {
   return withTx((): BoardView => {
     mustBoard(boardId)
-    const nodes = readNodes(boardId).filter((node) => !node.inbox)
-    const links = readEdges(boardId).filter((edge) => edge.kind === EDGE_KIND.CHILD)
-    const spots = layoutTree(
-      nodes.map((node) => node.id),
-      links,
-    )
-    for (const node of nodes) {
-      const spot = spots.get(node.id)
-      if (spot) {
-        updateNode({ ...node, x: spot.x, y: spot.y, updatedAt: now })
-      }
-    }
-    touchBoard(boardId, now)
+    relayout(boardId, now)
     return readView(boardId)
   })
 }
