@@ -6,8 +6,8 @@ import type {
   ReactElement,
   RefObject,
 } from 'react'
+import { NODE_SHAPE } from '@easy-rss/shared'
 import type { Anchor, MapNode } from '@easy-rss/shared'
-import { FrameBoxIcon } from '@/components/board/BoardGlyphs'
 import {
   CollapsePill,
   InlineEditor,
@@ -17,6 +17,9 @@ import {
 } from '@/components/board/NodeParts'
 import type { EditValues, NodeVisual } from '@/components/board/NodeParts'
 import { cardView, nodeOrigins, tagVar } from '@/domain/board'
+import type { NodeBox } from '@/domain/board'
+import { RESIZE_DIR } from '@/domain/tree/guides'
+import type { ResizeDir } from '@/domain/tree/guides'
 import type { NodeSpot } from '@/domain/tree/layout'
 
 export type { EditValues, NodeVisual }
@@ -24,6 +27,8 @@ export type { EditValues, NodeVisual }
 export interface NodeActions {
   readonly onPick: (nodeId: string, additive: boolean) => void
   readonly onStartDrag: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
+  readonly onResizeDown?: (nodeId: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
+  readonly onResetSize?: (nodeId: string) => void
   readonly onStartWire: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
   readonly onFold: (nodeId: string) => void
   readonly onOpenSrc: (anchor: Anchor) => void
@@ -36,6 +41,8 @@ export interface NodeActions {
 export interface MindCardProps {
   readonly spot: NodeSpot
   readonly state: NodeVisual
+  readonly liveBox?: NodeBox | null
+  readonly resizing?: boolean
   readonly actions: NodeActions
 }
 
@@ -43,46 +50,108 @@ interface CardStyle extends CSSProperties {
   readonly '--tag'?: string
 }
 
-const FRAME_ICON = 16
 const PX = 'px'
 const RESIZE_OBS = 'ResizeObserver'
+const CORNERS: readonly ResizeDir[] = Object.freeze([
+  RESIZE_DIR.NW,
+  RESIZE_DIR.NE,
+  RESIZE_DIR.SW,
+  RESIZE_DIR.SE,
+])
 
-export function MindCard({ spot, state, actions }: MindCardProps): ReactElement {
+export function MindCard({ spot, state, liveBox, resizing, actions }: MindCardProps): ReactElement {
   const { node } = spot
   const boxRef = useRef<HTMLDivElement | null>(null)
   const info = cardView(node)
-  useCardHeight(boxRef, node.id, spot.frameHead || state.editing, actions.onHeight)
-
-  const onClick = (ev: MouseEvent<HTMLDivElement>): void => {
-    ev.stopPropagation()
-    if (!state.editing) {
-      actions.onPick(node.id, ev.shiftKey || ev.metaKey)
-    }
-  }
+  useCardHeight(boxRef, node.id, _skipMeasure(spot, state), actions.onHeight)
+  const box: NodeBox = liveBox ?? { x: spot.x, y: spot.y, w: spot.w, h: spot.h }
+  const handles = _showHandles(spot, state, actions)
 
   return (
     <div
       ref={boxRef}
       id={`node-${node.id}`}
       data-node-id={node.id}
+      data-shape={spot.frameHead ? undefined : node.shape}
       role="treeitem"
       tabIndex={state.focusTab ? 0 : -1}
       aria-level={spot.depth + 1}
       aria-selected={state.chosen}
       aria-expanded={spot.hidden > 0 ? !node.collapsed : undefined}
-      aria-label={info.title}
+      aria-label={info.title || info.copy}
       className={buildNodeClass(state, { frameHead: spot.frameHead })}
-      style={_cardStyle(spot, state.shiftY)}
-      onClick={onClick}
+      style={_cardStyle(spot, box, state.shiftY)}
+      onClick={(ev: MouseEvent<HTMLDivElement>) => {
+        ev.stopPropagation()
+        if (!state.editing) { actions.onPick(node.id, ev.shiftKey || ev.metaKey) }
+      }}
       onPointerDown={(ev) => (!state.editing ? actions.onStartDrag(node.id, ev) : undefined)}
       onDoubleClick={(ev) => {
         ev.stopPropagation()
         actions.onStartEdit(node.id)
       }}
     >
+      {!spot.frameHead && node.shape === NODE_SHAPE.DIAMOND ? <DiamondBg /> : null}
       <CardInner spot={spot} node={node} editing={state.editing} actions={actions} />
-      <MountBadges mounted={state.mounted} chosen={state.chosen} />
+      <MountBadges chosen={state.ticked} />
+      {handles && actions.onResizeDown ? (
+        <ResizeHandles nodeId={node.id} box={box} resizing={Boolean(resizing)} onDown={actions.onResizeDown} onReset={actions.onResetSize} />
+      ) : null}
     </div>
+  )
+}
+
+function _skipMeasure(spot: NodeSpot, state: NodeVisual): boolean {
+  return spot.frameHead || state.editing || spot.node.h !== null
+}
+
+function _showHandles(spot: NodeSpot, state: NodeVisual, actions: NodeActions): boolean {
+  return state.chosen && !state.editing && !spot.frameHead && Boolean(actions.onResizeDown)
+}
+
+function DiamondBg(): ReactElement {
+  return (
+    <svg className="diamond-bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="50,1.5 98.5,50 50,98.5 1.5,50" />
+    </svg>
+  )
+}
+
+function ResizeHandles({
+  nodeId,
+  box,
+  resizing,
+  onDown,
+  onReset,
+}: {
+  readonly nodeId: string
+  readonly box: NodeBox
+  readonly resizing: boolean
+  readonly onDown: (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
+  readonly onReset?: (id: string) => void
+}): ReactElement {
+  return (
+    <>
+      {CORNERS.map((dir) => (
+        <i
+          key={dir}
+          className={`node-handle is-${dir}`}
+          data-resize={dir}
+          aria-hidden="true"
+          onPointerDown={(ev) => { onDown(nodeId, dir, ev) }}
+          onClick={(ev) => { ev.stopPropagation() }}
+          onDoubleClick={(ev) => {
+            ev.stopPropagation()
+            onReset?.(nodeId)
+          }}
+        />
+      ))}
+      {resizing ? (
+        <span className="node-size-tag" aria-hidden="true">
+          {`${String(Math.round(box.w))} × ${String(Math.round(box.h))}`}
+        </span>
+      ) : null}
+    </>
   )
 }
 
@@ -107,13 +176,8 @@ function CardInner({ spot, node, editing, actions }: CardInnerProps): ReactEleme
   if (spot.frameHead) {
     return (
       <>
-        <FrameBoxIcon size={FRAME_ICON} />
         <h3 data-content="">{info.title}</h3>
-        <CollapsePill
-          closed={node.collapsed}
-          hidden={spot.hidden}
-          onFold={() => actions.onFold(node.id)}
-        />
+        <CollapsePill closed={node.collapsed} hidden={spot.hidden} onFold={() => actions.onFold(node.id)} />
       </>
     )
   }
@@ -126,34 +190,27 @@ function FullCardBody({ spot, node, actions }: Omit<CardInnerProps, 'editing'>):
   const note = node.note.trim()
   return (
     <>
-      <h3 data-content="">{info.title}</h3>
+      {info.title ? <h3 data-content="">{info.title}</h3> : null}
       {info.copy ? (
-        <p className="board-copy" data-content="" title={info.copy}>
+        <p className="board-copy" data-lead={!info.title || undefined} data-content="" title={info.copy}>
           {info.copy}
         </p>
       ) : null}
-      {note ? (
-        <p className="board-note" data-content="">
-          {note}
-        </p>
-      ) : null}
+      {note ? <p className="board-note" data-content="">{note}</p> : null}
       <OriginDots items={origins} onOpenSrc={actions.onOpenSrc} />
-      <CollapsePill
-        closed={node.collapsed}
-        hidden={spot.hidden}
-        onFold={() => actions.onFold(node.id)}
-      />
+      <CollapsePill closed={node.collapsed} hidden={spot.hidden} onFold={() => actions.onFold(node.id)} />
       <WirePort nodeId={node.id} onStartWire={actions.onStartWire} />
     </>
   )
 }
 
-interface WirePortProps {
+function WirePort({
+  nodeId,
+  onStartWire,
+}: {
   readonly nodeId: string
   readonly onStartWire: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
-}
-
-function WirePort({ nodeId, onStartWire }: WirePortProps): ReactElement {
+}): ReactElement {
   return (
     <button
       type="button"
@@ -206,11 +263,13 @@ function useCardHeight(
   }, [ref, nodeId, skip])
 }
 
-function _cardStyle(spot: NodeSpot, shiftY: number): CardStyle {
+function _cardStyle(spot: NodeSpot, box: NodeBox, shiftY: number): CardStyle {
+  const fixedH = spot.node.h !== null || box.h !== spot.h
   return {
-    left: `${String(spot.x)}${PX}`,
-    top: `${String(spot.y)}${PX}`,
-    width: `${String(spot.w)}${PX}`,
+    left: `${String(box.x)}${PX}`,
+    top: `${String(box.y)}${PX}`,
+    width: `${String(box.w)}${PX}`,
+    height: !spot.frameHead && fixedH ? `${String(box.h)}${PX}` : undefined,
     translate: shiftY !== 0 ? `0 ${String(shiftY)}${PX}` : undefined,
     '--tag': tagVar(spot.node.tagColor, spot.node.color),
   }

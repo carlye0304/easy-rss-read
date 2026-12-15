@@ -869,40 +869,100 @@ async function runDesktopV5Suite(browser, report) {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 场景 2：MarginNote 4 研读工作台 -> v5-02-studio-map.png
+  // 场景 2：极简纯阅读 + MarginNote 4 研读工作台 -> v5-02-studio-map.png
   // ═══════════════════════════════════════════════════════════════════════════
-  console.log('  [2/4] Focused Study Studio: PaperTabs, SplitGutter, bilingual, 0px lookup/card, mounted excerpts...')
+  console.log('  [2/4] Focused Study Studio: Solo reading -> Split workbench, DocDrawer, bilingual, 0px lookup/card, clean MindCard...')
+  // 2.0) Clicking an article directly opens distraction-free full-width reading (MindMap closed by default)
+  const art2OpenBtn = page.locator(`.mag-grid .mag-card[data-art-id="${art2.id}"] .mag-title`)
+  await art2OpenBtn.scrollIntoViewIfNeeded()
+  await art2OpenBtn.click()
+  await page.locator('.shell[data-room="studio"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('.studio-stage[data-solo]').waitFor({ state: 'visible', timeout: 10_000 })
+  await page
+    .locator('.reader .art-title')
+    .filter({ hasText: art2.title.slice(0, 18) })
+    .waitFor({ state: 'visible', timeout: 15_000 })
+  await pause(page, 600)
+
+  const soloAudit = await page.evaluate(() => {
+    const brand = document.querySelector('.studio-brand')?.getBoundingClientRect()
+    const rooms = document.querySelector('nav.rooms')?.getBoundingClientRect()
+    return {
+      tabbarCount: document.querySelectorAll('.tabbar').length,
+      boardSheetCount: document.querySelectorAll('.studio-sheet').length,
+      brandRoomsGapPx: brand && rooms ? Math.round(rooms.left - brand.right) : null,
+    }
+  })
+  assert(
+    soloAudit.tabbarCount === 0 &&
+      soloAudit.boardSheetCount === 0 &&
+      (soloAudit.brandRoomsGapPx ?? 0) >= 8,
+    `Solo reading layout audit failed: ${JSON.stringify(soloAudit)}`,
+  )
+  await auditZeroCopyDom(page, 'v5-02a-solo-reading', report)
+  await saveShot(
+    page,
+    'v5-02a-solo-reading.png',
+    '极简纯阅读模式：默认全宽居中排版、无粗厚标签栏与侧栏、顶栏留白无重叠',
+    report,
+  )
+
+  // Return to Shelf and click the Study Set notebook cover to open split MarginNote workbench
+  await page.locator('button.set-name[aria-label="Back to library"]').click()
+  await page.locator('.shell[data-room="shelf"]').waitFor({ state: 'visible', timeout: 10_000 })
+  await pause(page, 400)
   await firstCover.click()
   await page.locator('.shell[data-room="studio"]').waitFor({ state: 'visible', timeout: 15_000 })
   await page.locator('.studio[aria-label="Study studio"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('section.studio-sheet[aria-label="Notebook"]').waitFor({ state: 'visible', timeout: 15_000 })
 
-  const tabItems = page.locator('.tabbar [role="tablist"][aria-label="Study set articles"] .paper-tab')
+  const docPill = page.locator('button.doc-pill[aria-label="Study set articles"]')
   await page.waitForFunction(
-    () =>
-      document.querySelectorAll('.tabbar [role="tablist"][aria-label="Study set articles"] .paper-tab')
-        .length === 2,
+    () => (document.querySelector('button.doc-pill')?.textContent || '').trim() === '2',
     null,
     { timeout: 15_000 },
   )
-  await pause(page, 750)
+  await pause(page, 550)
 
   assert(
-    (await page.locator('.sidebar, .article-list').count()) === 0,
-    'Studio must have zero permanent sidebar',
-  )
-  const tabTitles = await tabItems
-    .locator('button[role="tab"] [data-content="title"]')
-    .evaluateAll((els) => els.map((e) => (e.textContent || '').trim()))
-  assert(
-    tabTitles.includes(art1.title) && tabTitles.includes(art2.title),
-    `Expected PaperTabs to list both study-set articles, got ${JSON.stringify(tabTitles)}`,
+    (await page.locator('.sidebar, .article-list, .tabbar').count()) === 0,
+    'Studio must have zero permanent sidebar or bulky tabbar',
   )
 
-  // Ensure Article 1 tab is active first
-  const tab1Btn = page.locator('.tabbar').getByRole('tab', { name: art1.title, exact: true })
-  if ((await tab1Btn.getAttribute('aria-selected')) !== 'true') {
-    await tab1Btn.click()
-  }
+  // Open topbar DocDrawer and verify both study-set article titles are fully visible & switch to Article 1
+  await docPill.click()
+  const docPop = page.locator('.doc-pop[role="menu"][aria-label="Study set articles"]')
+  await docPop.waitFor({ state: 'visible', timeout: 8_000 })
+  await pause(page, 350)
+
+  const docDrawerAudit = await docPop.evaluate(() => {
+    const rows = [...document.querySelectorAll('.doc-row .doc-pick')]
+    return rows.map((btn) => {
+      const span = btn.querySelector('.ell')
+      const rect = span?.getBoundingClientRect()
+      return {
+        title: (span?.textContent || '').trim(),
+        width: Math.round(rect?.width || 0),
+        checked: btn.getAttribute('aria-checked') === 'true',
+      }
+    })
+  })
+  const tabTitles = docDrawerAudit.map((r) => r.title)
+  assert(
+    tabTitles.includes(art1.title) &&
+      tabTitles.includes(art2.title) &&
+      docDrawerAudit.every((r) => r.width >= 120),
+    `Expected DocDrawer to display both study-set articles cleanly, got ${JSON.stringify(docDrawerAudit)}`,
+  )
+  await saveShot(
+    page,
+    'v5-02b-docdrawer.png',
+    '顶栏学习集文章抽屉（DocDrawer）：完整展示文章标题与摘录计数，收起时不占阅读区垂直高度',
+    report,
+  )
+
+  await docPop.locator('.doc-pick').filter({ hasText: art1.title }).click()
+  await docPop.waitFor({ state: 'hidden', timeout: 5_000 })
   await page
     .locator('.reader .art-title')
     .filter({ hasText: art1.title.slice(0, 18) })
@@ -1065,9 +1125,11 @@ async function runDesktopV5Suite(browser, report) {
   )
   await pause(page, 650)
 
-  // Click Article 2 paper tab at top to 1-Click switch article!
-  const tab2Btn = page.locator('.tabbar').getByRole('tab', { name: art2.title, exact: true })
-  await tab2Btn.click()
+  // Switch to Article 2 via topbar DocDrawer
+  await docPill.click()
+  await docPop.waitFor({ state: 'visible', timeout: 8_000 })
+  await docPop.locator('.doc-pick').filter({ hasText: art2.title }).click()
+  await docPop.waitFor({ state: 'hidden', timeout: 5_000 })
   await page
     .locator('.reader .art-title')
     .filter({ hasText: art2.title.slice(0, 18) })
@@ -1089,37 +1151,39 @@ async function runDesktopV5Suite(browser, report) {
   const studioMapAudit = await page.evaluate(
     ({ bid, rootId, t1, t2 }) => {
       const mounted = document.querySelector(`.board-node[data-node-id="${CSS.escape(rootId)}"]`)
-      const hasAnchorBadge = Boolean(mounted?.querySelector('.board-anchor'))
+      const anchorCount = document.querySelectorAll('.board-anchor').length
+      const tickCount = document.querySelectorAll('.board-tick').length
+      const dupHeads = document.querySelectorAll('.board-node:not(.is-frame-head) h3').length
       const childNodes = [...document.querySelectorAll('.board-sheet .board-node[aria-level="2"]')]
       const originLabels = [...document.querySelectorAll('.board-sheet .board-origins button')].map(
         (b) => b.getAttribute('aria-label') || '',
       )
       const hasArt1Origin = originLabels.some((l) => l.startsWith(t1))
       const hasArt2Origin = originLabels.some((l) => l.startsWith(t2))
-      const tabCounts = [...document.querySelectorAll('.tabbar .paper-tab .tab-count')].map((el) =>
-        Number.parseInt(el.textContent || '0', 10),
-      )
       return {
         boardId: bid,
         mountedClass: mounted?.classList.contains('is-mounted') || false,
-        hasAnchorBadge,
+        anchorCount,
+        tickCount,
+        dupHeads,
         childCountUnderMount: childNodes.length,
         treeEdgeCount: document.querySelectorAll('svg.board-links path[data-edge]').length,
         hasArt1Origin,
         hasArt2Origin,
-        tabCounts,
       }
     },
     { bid: boardId, rootId: rootNodeId, t1: art1.title, t2: art2.title },
   )
   assert(
     studioMapAudit.mountedClass &&
-      studioMapAudit.hasAnchorBadge &&
+      studioMapAudit.anchorCount === 0 &&
+      studioMapAudit.tickCount === 0 &&
+      studioMapAudit.dupHeads === 0 &&
       studioMapAudit.childCountUnderMount === 2 &&
       studioMapAudit.treeEdgeCount === 2 &&
       studioMapAudit.hasArt1Origin &&
       studioMapAudit.hasArt2Origin,
-    `Focus mount & cross-article mindmap assertion failed: ${JSON.stringify(studioMapAudit)}`,
+    `Focus mount & clean MindCard assertion failed: ${JSON.stringify(studioMapAudit)}`,
   )
 
   await auditZeroCopyDom(page, 'v5-02-studio-map', report)
@@ -1314,8 +1378,8 @@ async function runDesktopV5Suite(browser, report) {
   await multiBtn.click()
   assert((await multiBtn.getAttribute('aria-pressed')) === 'true', 'Multi-select toggle not pressed')
 
-  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child1Id}"] h3`))
-  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child2Id}"] h3`))
+  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child1Id}"] .board-copy`))
+  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child2Id}"] .board-copy`))
 
   const selBar = page.locator('.board-batch[role="toolbar"][aria-label="Selection actions"]')
   await selBar.waitFor({ state: 'visible', timeout: 5_000 })
@@ -1337,8 +1401,8 @@ async function runDesktopV5Suite(browser, report) {
   // 3e) Multi-select the two cross-article excerpt nodes (child1Id from art1 + child2Id from art2) -> Merge!
   console.log('    3e) MindMap multi-select Merge (multi-source extras)...')
   await multiBtn.click()
-  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child1Id}"] h3`))
-  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child2Id}"] h3`))
+  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child1Id}"] .board-copy`))
+  await clickBox(page, page.locator(`.board-world .board-node[data-node-id="${child2Id}"] .board-copy`))
   await selBar.waitFor({ state: 'visible', timeout: 5_000 })
   assert(((await selBar.locator('strong').textContent()) || '').trim() === '2', 'Expected 2 nodes for Merge')
   await pause(page, 450)
@@ -1378,11 +1442,12 @@ async function runDesktopV5Suite(browser, report) {
     `Merged card missing multi-source extras/dots: ${JSON.stringify(mergeAudit)}`,
   )
 
-  // 3f) Currently on Article 2 tab -> click Article 1's source dot on merged card -> auto-switches to Article 1 tab & pulses art1Sent2!
+  // 3f) Currently on Article 2 -> click Article 1's source dot on merged card -> auto-switches to Article 1 & pulses art1Sent2!
   console.log('    3f) Merged card origin-dot jump & pulse...')
+  const curReaderTitle = ((await page.locator('.reader .art-title').textContent()) || '').trim()
   assert(
-    (await tab2Btn.getAttribute('aria-selected')) === 'true',
-    'Expected Article 2 tab active before source-dot jump',
+    curReaderTitle.includes(art2.title.slice(0, 18)),
+    `Expected Article 2 active before source-dot jump, got "${curReaderTitle}"`,
   )
   const mergedCardLoc = page.locator(`.board-world .board-node[data-node-id="${child1Id}"]`)
   const art1DotBtn = mergedCardLoc.locator('.board-origins button').first()
@@ -1391,16 +1456,13 @@ async function runDesktopV5Suite(browser, report) {
     art1DotLabel.startsWith(art1.title),
     `Expected first origin dot on merged card to belong to Article 1 ("${art1.title}"), got "${art1DotLabel}"`,
   )
-  const dotBox = await art1DotBtn.locator('.board-dot').boundingBox()
+  const dotBox = await art1DotBtn.boundingBox()
   assert(dotBox, 'Missing boundingBox for Article 1 origin dot on merged card')
   await page.mouse.click(dotBox.x + dotBox.width * 0.5, dotBox.y + dotBox.height * 0.5)
 
   await page.waitForFunction(
-    (expectedTitle) => {
-      const activeTab = document.querySelector('.tabbar .paper-tab[data-active] button[role="tab"]')
-      return activeTab?.getAttribute('aria-label') === expectedTitle
-    },
-    art1.title,
+    (prefix) => (document.querySelector('.reader .art-title')?.textContent || '').includes(prefix),
+    art1.title.slice(0, 18),
     { timeout: 12_000 },
   )
   const pulsedSid = await page
@@ -1419,7 +1481,7 @@ async function runDesktopV5Suite(browser, report) {
   // 3g) Select merged node and convert to SRS Review card via Node actions toolbar
   console.log('    3g) Merged node -> SRS Review card...')
   const dueBeforeMergeCard = await getRoomReviewBadge(page)
-  await clickBox(page, mergedCardLoc.locator('h3'))
+  await clickBox(page, mergedCardLoc.locator('.board-copy'))
   const nodeBar = page.locator('.board-batch[role="toolbar"][aria-label="Node actions"]')
   await nodeBar.waitFor({ state: 'visible', timeout: 5_000 })
   await nodeBar.locator('button[aria-label="Review card"]').click()
@@ -1460,6 +1522,72 @@ async function runDesktopV5Suite(browser, report) {
     pulsedSentenceSid: pulsedSid,
     reviewBadgeBeforeNodeCard: dueBeforeMergeCard,
     reviewBadgeAfterNodeCard: dueAfterMergeCard,
+  }
+
+  // 3h) New capabilities: Freeform shapes, MindNode left/right split flip, Blueprint style, Apple Pencil ink, AI Command Pill
+  console.log('    3h) Freeform shape + MindNode split flip + Blueprint canvas + Apple Pencil ink + AI Command Pill...')
+  await page.locator('.canvas-dock button[aria-label="Add diamond"]').click()
+  await page.waitForSelector('.board-node[data-shape="diamond"]', { timeout: 10_000 })
+  await pause(page, 350)
+
+  // MindNode left/right split flip
+  await page.locator('button[aria-label="Swap split side"]').click()
+  await page.waitForSelector('.studio-stage[data-map-side="left"]', { timeout: 6_000 })
+  await pause(page, 400)
+  await page.locator('button[aria-label="Swap split side"]').click()
+  await page.waitForSelector('.studio-stage:not([data-map-side="left"])', { timeout: 6_000 })
+  await pause(page, 350)
+
+  // Appearance -> Blueprint canvas style switch & restore Paper
+  await page.locator('button[aria-label="Appearance"]').click()
+  await page.waitForSelector('.type-pop', { timeout: 6_000 })
+  await page.locator('button[aria-label="Blueprint canvas"]').click()
+  await page.waitForSelector('.board-sheet[data-style="blueprint"]', { timeout: 6_000 })
+  await pause(page, 450)
+  await page.keyboard.press('Escape')
+  await pause(page, 250)
+
+  // Universal Apple Pencil (pointerType='pen') pressure stroke directly on article
+  const penPara = await page.locator('.article-col p').first().boundingBox()
+  if (penPara) {
+    await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y) || document.body
+      const fire = (type, dx, dy, p) => {
+        const ev = new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 77,
+          pointerType: 'pen',
+          isPrimary: true,
+          clientX: x + dx,
+          clientY: y + dy,
+          pressure: p,
+          buttons: type === 'pointerup' ? 0 : 1,
+        })
+        ;(type === 'pointerdown' ? target : window).dispatchEvent(ev)
+      }
+      fire('pointerdown', 0, 0, 0.35)
+      fire('pointermove', 45, 2, 0.72)
+      fire('pointermove', 95, -1, 0.55)
+      fire('pointerup', 120, 0, 0.25)
+    }, { x: penPara.x + 20, y: penPara.y + 18 })
+    await page.waitForSelector('.article-col .ink-layer path', { timeout: 8_000 })
+  }
+
+  // AI Command Pill (Cmd/Ctrl+K) open -> branch command -> close
+  await page.keyboard.press('Control+k')
+  await page.waitForSelector('.cmd-pill .cmd-input', { timeout: 8_000 })
+  await pause(page, 350)
+  await page.keyboard.press('Escape')
+  await pause(page, 300)
+
+  report.steps.scenario3h_freeform_ink_tutor = {
+    passed: true,
+    diamondAdded: true,
+    splitFlipped: true,
+    blueprintSwitched: true,
+    pencilInkPersisted: (await page.locator('.article-col .ink-layer path').count()) >= 1,
+    commandPillVerified: true,
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

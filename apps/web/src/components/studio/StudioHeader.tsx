@@ -1,15 +1,22 @@
 import { useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
-import { Check, ChevronDown, Languages, Plus, Sparkles, Star } from 'lucide-react'
-import type { Board } from '@easy-rss/shared'
+import { Check, ChevronDown, Files, Languages, Orbit, PanelLeft, PanelRight, Plus, Sparkles, Star } from 'lucide-react'
+import type { Board, BoardArt } from '@easy-rss/shared'
 import { TypeGlyph } from '@/components/chrome/Glyphs'
 import { IconBtn } from '@/components/chrome/IconBtn'
+import { DocDrawer } from '@/components/studio/DocDrawer'
 import { boardCloth } from '@/domain/theme'
+import { MAP_SIDE } from '@/util/split-pref'
+import type { MapSide } from '@/util/split-pref'
 
 export interface StudioHeaderProps {
   readonly board: Board | null
   readonly boards: readonly Board[]
-  readonly hasArticle: boolean
+  readonly articles: readonly BoardArt[]
+  readonly activeArtId: string | null
+  readonly mapOpen: boolean
+  readonly mapSide: MapSide
+  readonly tutorOpen: boolean
   readonly cleanOn: boolean
   readonly cleanReady: boolean
   readonly bilingual: boolean
@@ -19,6 +26,11 @@ export interface StudioHeaderProps {
   readonly onShelf: () => void
   readonly onSwitchBoard: (boardId: string) => void
   readonly onNewBoard: () => void
+  readonly onSelectArt: (articleId: string) => void
+  readonly onDropArt: (articleId: string) => void
+  readonly onAddArt: () => void
+  readonly onToggleMap: () => void
+  readonly onToggleTutor: () => void
   readonly onClean: () => void
   readonly onTrans: () => void
   readonly onStar: () => void
@@ -35,92 +47,171 @@ const GLEAM_CLS = 'gleam'
 
 export function StudioHeader(props: StudioHeaderProps): ReactElement {
   const [setsOpen, setSetsOpen] = useState(false)
-  const color = props.board?.color ?? ''
+  const [docsOpen, setDocsOpen] = useState(false)
   return (
     <header className="topline studio-top">
       <div className="studio-brand">
-        <button
-          type="button"
-          className="set-name"
-          aria-label="Back to library"
-          title="Back to library"
-          onClick={props.onShelf}
-        >
-          <i className="mini-book" style={_bookStyle(color)} aria-hidden="true">
-            <i className="mini-ribbon" />
-          </i>
-          <span data-content="board">{props.board?.name ?? ''}</span>
-        </button>
-        <IconBtn
-          label="Switch study set"
-          pressed={setsOpen}
-          className="set-pick-btn"
-          onPress={() => { setSetsOpen((v) => !v) }}
-        >
-          <ChevronDown size={15} strokeWidth={STROKE} />
-        </IconBtn>
-        {setsOpen ? (
-          <SetDrawer
-            boards={props.boards}
-            activeId={props.board?.id ?? null}
-            onClose={() => { setSetsOpen(false) }}
-            onPick={(id) => {
-              setSetsOpen(false)
-              props.onSwitchBoard(id)
-            }}
-            onCreate={() => {
-              setSetsOpen(false)
-              props.onNewBoard()
-            }}
-          />
-        ) : null}
+        <BrandBar
+          props={props}
+          setsOpen={setsOpen}
+          docsOpen={docsOpen}
+          onToggleSets={() => {
+            setDocsOpen(false)
+            setSetsOpen((v) => !v)
+          }}
+          onToggleDocs={() => {
+            setSetsOpen(false)
+            setDocsOpen((v) => !v)
+          }}
+        />
+        <BrandMenus
+          props={props}
+          setsOpen={setsOpen}
+          docsOpen={docsOpen}
+          onCloseSets={() => { setSetsOpen(false) }}
+          onCloseDocs={() => { setDocsOpen(false) }}
+        />
       </div>
       <StudioTools {...props} />
     </header>
   )
 }
 
+function BrandBar({
+  props,
+  setsOpen,
+  docsOpen,
+  onToggleSets,
+  onToggleDocs,
+}: {
+  readonly props: StudioHeaderProps
+  readonly setsOpen: boolean
+  readonly docsOpen: boolean
+  readonly onToggleSets: () => void
+  readonly onToggleDocs: () => void
+}): ReactElement {
+  const color = props.board?.color ?? ''
+  return (
+    <>
+      <button
+        type="button"
+        className="set-name"
+        aria-label="Back to library"
+        title="Back to library"
+        onClick={props.onShelf}
+      >
+        <i className="mini-book" style={_bookStyle(color)} aria-hidden="true">
+          <i className="mini-ribbon" />
+        </i>
+        <span data-content="board">{props.board?.name ?? ''}</span>
+      </button>
+      <IconBtn
+        label="Switch study set"
+        pressed={setsOpen}
+        className="set-pick-btn"
+        onPress={onToggleSets}
+      >
+        <ChevronDown size={15} strokeWidth={STROKE} />
+      </IconBtn>
+      <button
+        type="button"
+        className="doc-pill"
+        aria-label="Study set articles"
+        aria-pressed={docsOpen}
+        onClick={onToggleDocs}
+      >
+        <Files size={14} strokeWidth={STROKE} aria-hidden="true" />
+        <span>{props.articles.length}</span>
+      </button>
+    </>
+  )
+}
+
+function BrandMenus({
+  props,
+  setsOpen,
+  docsOpen,
+  onCloseSets,
+  onCloseDocs,
+}: {
+  readonly props: StudioHeaderProps
+  readonly setsOpen: boolean
+  readonly docsOpen: boolean
+  readonly onCloseSets: () => void
+  readonly onCloseDocs: () => void
+}): ReactElement {
+  return (
+    <>
+      {setsOpen ? (
+        <SetDrawer
+          boards={props.boards}
+          activeId={props.board?.id ?? null}
+          onClose={onCloseSets}
+          onPick={(id) => {
+            onCloseSets()
+            props.onSwitchBoard(id)
+          }}
+          onCreate={() => {
+            onCloseSets()
+            props.onNewBoard()
+          }}
+        />
+      ) : null}
+      {docsOpen ? (
+        <DocDrawer
+          articles={props.articles}
+          activeId={props.activeArtId}
+          onSelect={props.onSelectArt}
+          onDrop={props.onDropArt}
+          onAdd={props.onAddArt}
+          onClose={onCloseDocs}
+        />
+      ) : null}
+    </>
+  )
+}
+
 function StudioTools(props: StudioHeaderProps): ReactElement {
   return (
     <div className="studio-actions">
-      {props.hasArticle ? (
-        <>
-          <IconBtn
-            label="Clean article"
-            keycap="C"
-            pressed={props.cleanOn}
-            className={props.cleanReady ? GLEAM_CLS : undefined}
-            onPress={props.onClean}
-          >
-            <Sparkles size={18} strokeWidth={STROKE} />
-          </IconBtn>
-          <IconBtn
-            label="Bilingual"
-            keycap="T"
-            pressed={props.bilingual}
-            onPress={props.onTrans}
-          >
-            <Languages size={18} strokeWidth={STROKE} />
-            {props.transErr ? <span className="danger-dot" aria-hidden="true" /> : null}
-          </IconBtn>
-          <IconBtn
-            label="Star article"
-            keycap="⇧*"
-            pressed={props.starred}
-            onPress={props.onStar}
-          >
-            <Star
-              size={18}
-              strokeWidth={STROKE}
-              fill={props.starred ? FILL_CUR : FILL_NONE}
-            />
-          </IconBtn>
-        </>
-      ) : null}
+      {props.activeArtId ? <ArtTools {...props} /> : null}
       <IconBtn label="Appearance" pressed={props.typeOpen} onPress={props.onType}>
         <TypeGlyph />
       </IconBtn>
+      <IconBtn label="Mind map" keycap="\" pressed={props.mapOpen} onPress={props.onToggleMap}>
+        {props.mapSide === MAP_SIDE.LEFT ? (
+          <PanelLeft size={18} strokeWidth={STROKE} />
+        ) : (
+          <PanelRight size={18} strokeWidth={STROKE} />
+        )}
+      </IconBtn>
+      <IconBtn label="Study companion" keycap="⌘K" pressed={props.tutorOpen} onPress={props.onToggleTutor}>
+        <Orbit size={18} strokeWidth={STROKE} />
+      </IconBtn>
     </div>
+  )
+}
+
+function ArtTools(props: StudioHeaderProps): ReactElement {
+  return (
+    <>
+      <IconBtn
+        label="Clean article"
+        keycap="C"
+        pressed={props.cleanOn}
+        className={props.cleanReady ? GLEAM_CLS : undefined}
+        onPress={props.onClean}
+      >
+        <Sparkles size={18} strokeWidth={STROKE} />
+      </IconBtn>
+      <IconBtn label="Bilingual" keycap="T" pressed={props.bilingual} onPress={props.onTrans}>
+        <Languages size={18} strokeWidth={STROKE} />
+        {props.transErr ? <span className="danger-dot" aria-hidden="true" /> : null}
+      </IconBtn>
+      <IconBtn label="Star article" keycap="⇧*" pressed={props.starred} onPress={props.onStar}>
+        <Star size={18} strokeWidth={STROKE} fill={props.starred ? FILL_CUR : FILL_NONE} />
+      </IconBtn>
+    </>
   )
 }
 

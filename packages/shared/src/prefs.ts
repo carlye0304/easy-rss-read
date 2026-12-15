@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { THEME_MODE } from './domain/anchor'
+import { CANVAS_STYLE, THEME_MODE } from './domain/anchor'
 import { FONT_FACE, READ_SCOPE } from './domain/enums'
 
 const ID_MAX = 160
@@ -18,6 +18,7 @@ export const PREFS_BASE = Object.freeze({
 
 export const prefsSchema = z.object({
   theme: z.nativeEnum(THEME_MODE),
+  canvasStyle: z.nativeEnum(CANVAS_STYLE),
   fontSize: z.number().int().min(FONT_MIN).max(FONT_MAX),
   font: z.nativeEnum(FONT_FACE),
   boardId: z.string().nullable(),
@@ -35,6 +36,7 @@ export type UserPrefs = z.infer<typeof prefsSchema>
 
 export const prefsEditSchema = z.strictObject({
   theme: z.nativeEnum(THEME_MODE).optional(),
+  canvasStyle: z.nativeEnum(CANVAS_STYLE).optional(),
   fontSize: z.number().int().min(FONT_MIN).max(FONT_MAX).optional(),
   font: z.nativeEnum(FONT_FACE).optional(),
   boardId: z.string().trim().min(1).max(ID_MAX).nullable().optional(),

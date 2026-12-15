@@ -11,15 +11,25 @@ const NODE_COLUMNS = Object.freeze([
   ['tag_color', "TEXT NOT NULL DEFAULT ''"],
   ['is_frame', 'INTEGER NOT NULL DEFAULT 0'],
   ['extra_json', "TEXT NOT NULL DEFAULT '[]'"],
+  ['w', 'REAL'],
+  ['h', 'REAL'],
+  ['shape', "TEXT NOT NULL DEFAULT 'card'"],
+  ['free', 'INTEGER NOT NULL DEFAULT 0'],
 ] as const)
 
 // 复习记录存评分前的调度状态，供撤销评分恢复
 const UNDO_COLUMN = 'prev_srs'
 const UNDO_ADD_SQL = 'ALTER TABLE card_reviews ADD COLUMN prev_srs TEXT'
+const BR_COLUMN = 'branch_id'
+const BR_ADD_SQL = "ALTER TABLE tutor_turns ADD COLUMN branch_id TEXT NOT NULL DEFAULT ''"
+const EDGE_LBL_COL = 'label'
+const EDGE_LBL_SQL = "ALTER TABLE map_edges ADD COLUMN label TEXT NOT NULL DEFAULT ''"
 
 const TREE_COLUMN = 'parent_id'
 const NODES_TABLE = 'map_nodes'
+const EDGES_TABLE = 'map_edges'
 const REVIEWS_TABLE = 'card_reviews'
+const TURNS_TABLE = 'tutor_turns'
 const TREE_INDEX_SQL = 'CREATE INDEX IF NOT EXISTS idx_nodes_parent ON map_nodes(parent_id)'
 
 // 旧版只用 child 边表示父子：把每个节点最早的父边写进 parent_id
@@ -66,6 +76,12 @@ export function migrateDb(client: SqliteDb): void {
     client.exec(TREE_INDEX_SQL)
     if (!_columns(client, REVIEWS_TABLE).has(UNDO_COLUMN)) {
       client.exec(UNDO_ADD_SQL)
+    }
+    if (!_columns(client, TURNS_TABLE).has(BR_COLUMN)) {
+      client.exec(BR_ADD_SQL)
+    }
+    if (!_columns(client, EDGES_TABLE).has(EDGE_LBL_COL)) {
+      client.exec(EDGE_LBL_SQL)
     }
   })
   upgrade()

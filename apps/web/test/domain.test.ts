@@ -96,6 +96,10 @@ describe('review and board pure logic', () => {
         title: 'Anthropic',
         x: 100,
         y: 120,
+        w: null,
+        h: null,
+        shape: 'card' as const,
+        free: false,
         cardId: null,
         inbox: false,
         parentId: null,
@@ -128,6 +132,10 @@ describe('review and board pure logic', () => {
         title: 'OpenAI',
         x: 420,
         y: 220,
+        w: null,
+        h: null,
+        shape: 'card' as const,
+        free: false,
         cardId: null,
         inbox: false,
         parentId: 'n1',
@@ -161,11 +169,12 @@ describe('review and board pure logic', () => {
 
     const layout = layoutForest(nodes, null)
     const rels = buildRelEdges(
-      [{ id: 'e1', boardId: 'b1', from: 'n1', to: 'n2', kind: 'relation' }],
+      [{ id: 'e1', boardId: 'b1', from: 'n1', to: 'n2', kind: 'relation', label: '' }],
       layout.spots,
     )
     expect(rels).toHaveLength(1)
-    expect(rels[0]?.gradId).toBeTruthy()
+    expect(rels[0]?.stroke).toBeTruthy()
+    expect(rels[0]?.d).toContain('M ')
     expect((layout.spots.get('n2')?.x ?? 0) > (layout.spots.get('n1')?.x ?? 0)).toBe(true)
   })
 })

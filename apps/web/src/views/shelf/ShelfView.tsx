@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { ReactElement, RefObject } from 'react'
+import type { ReactElement, ReactNode, RefObject } from 'react'
 import type { Article, Board } from '@easy-rss/shared'
 import { BlankCover, NotebookCover } from '@/components/shelf/NotebookCover'
 import { firstBoardId, hasArtBoard } from '@/domain/shelf'
 import type { ArtBoards } from '@/domain/shelf'
-import { PANEL, openStudio, setPanel, useApp } from '@/store/app-store'
+import { PANEL, SIDE_MODE, openStudio, setPanel, useApp } from '@/store/app-store'
 import { loadBoards, makeNewBoard, useBoard } from '@/store/board-store'
 import {
   collectArt,
@@ -22,7 +22,7 @@ import '@/styles/shelf.css'
 const SCROLL_SEL = '.shelf-room'
 const EVT_SCROLL = 'scroll'
 
-export function ShelfView(): ReactElement {
+export function ShelfView({ learnStrip }: { readonly learnStrip?: ReactNode }): ReactElement {
   const app = useApp()
   const { boards } = useBoard()
   const shelf = useShelf()
@@ -45,6 +45,7 @@ export function ShelfView(): ReactElement {
         dragArtId={drag.dragArtId}
         acceptId={drag.acceptId}
       />
+      {learnStrip}
       <ShelfStream
         scope={app.prefs.scope}
         feedId={app.prefs.feedId}
@@ -113,7 +114,7 @@ function BookRack({
             bumpKey={shelf.bumpSeq}
             onOpen={(boardId, el) => {
               flipOpenCover(el)
-              openStudio(boardId)
+              openStudio(boardId, null, SIDE_MODE.MAP)
             }}
           />
         ))}
@@ -141,7 +142,7 @@ function _openStory(
   if (suppressed) {
     return
   }
-  openStudio(firstBoardId(map, article.id, boards), article.id)
+  openStudio(firstBoardId(map, article.id, boards), article.id, SIDE_MODE.NONE)
 }
 
 async function _makeAndCollect(articleId: string): Promise<void> {

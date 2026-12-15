@@ -1,9 +1,10 @@
-import { FONT_FACE, PREFS_BASE, READ_SCOPE, THEME_MODE } from '@easy-rss/shared'
+import { CANVAS_STYLE, FONT_FACE, PREFS_BASE, READ_SCOPE, THEME_MODE } from '@easy-rss/shared'
 import type { PrefsEdit, UserPrefs } from '@easy-rss/shared'
 
 export function basePrefs(now: number): UserPrefs {
   return {
     theme: THEME_MODE.AUTO,
+    canvasStyle: CANVAS_STYLE.PAPER,
     fontSize: PREFS_BASE.FONT_SIZE,
     font: FONT_FACE.SERIF,
     boardId: null,

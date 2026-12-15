@@ -37,12 +37,17 @@ export interface TreeEdge {
   readonly maskBox: NodeBox
 }
 
+export interface MapBounds extends Size {
+  readonly x: number
+  readonly y: number
+}
+
 export interface MapLayout {
   readonly items: readonly NodeSpot[]
   readonly spots: ReadonlyMap<string, NodeSpot>
   readonly frames: readonly FrameRect[]
   readonly edges: readonly TreeEdge[]
-  readonly bounds: Size
+  readonly bounds: MapBounds
 }
 
 interface MeasureBox {
@@ -80,10 +85,10 @@ const SIB_GAP = 26
 const FRAME_GAP = 20
 const ROOT_GAP = 34
 const FRAME_PAD_X = 18
-const FRAME_LABEL_X = 12
-const FRAME_TOP_Y = 14
-const FRAME_CHILD_Y = 42
-const FRAME_SPAN_ADD = 62
+const FRAME_LABEL_X = 4
+const FRAME_TOP_Y = 26
+const FRAME_CHILD_Y = 44
+const FRAME_SPAN_ADD = 64
 const BASE_CARD_H = 52
 const COPY_ADD_H = 42
 const NOTE_ADD_H = 28
@@ -108,24 +113,23 @@ export function layoutForest(
   const mCtx: MeasureCtx = { buckets, heights, seen: new Set() }
   const pCtx: PlaceCtx = { items: [], spots: new Map(), frames: [], edges: [] }
   let cursorY = 0
-  let maxRight = 1
   for (const root of roots) {
     const measured = _measure(mCtx, root, 0)
-    if (measured) {
-      maxRight = Math.max(maxRight, _place(pCtx, measured, { x: 0, y: cursorY }, null))
+    if (!measured) {
+      continue
+    }
+    const at = root.free ? { x: root.x, y: root.y } : { x: 0, y: cursorY }
+    _place(pCtx, measured, at, null)
+    if (!root.free) {
       cursorY += measured.subtreeH + ROOT_GAP
     }
-  }
-  const bounds: Size = {
-    w: Math.max(maxRight, 1),
-    h: Math.max(cursorY > 0 ? cursorY - ROOT_GAP : 1, 1),
   }
   return {
     items: pCtx.items,
     spots: pCtx.spots,
     frames: pCtx.frames,
     edges: pCtx.edges,
-    bounds,
+    bounds: _calcBounds(pCtx.items),
   }
 }
 
@@ -136,8 +140,8 @@ function _measure(ctx: MeasureCtx, node: MapNode, depth: number): MeasureBox | n
   ctx.seen.add(node.id)
   const rawKids = ctx.buckets.get(node.id) ?? []
   const frame = _isOpenFrame(node, rawKids.length)
-  const width = colWidth(depth, frame)
-  const height = _nodeHeight(node, frame, ctx.heights[node.id])
+  const width = node.w ?? colWidth(depth, frame)
+  const height = node.h ?? _nodeHeight(node, frame, ctx.heights[node.id])
   const children = _measureKids(ctx, rawKids, node.collapsed, depth + (frame ? 0 : 1))
   const subtreeH = _calcSubtreeH(children, frame, height)
   return {
@@ -268,4 +272,26 @@ function _nodeHeight(node: MapNode, frameHead: boolean, measured: number | undef
     est += ORIGIN_ADD_H
   }
   return est
+}
+
+function _calcBounds(items: readonly NodeSpot[]): MapBounds {
+  if (items.length === 0) {
+    return { x: 0, y: 0, w: 1, h: 1 }
+  }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const spot of items) {
+    minX = Math.min(minX, spot.x)
+    minY = Math.min(minY, spot.y)
+    maxX = Math.max(maxX, spot.x + spot.w)
+    maxY = Math.max(maxY, spot.y + spot.h)
+  }
+  return {
+    x: minX,
+    y: minY,
+    w: Math.max(maxX - minX, 1),
+    h: Math.max(maxY - minY, 1),
+  }
 }

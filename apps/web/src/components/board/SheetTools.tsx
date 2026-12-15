@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
-import { CheckSquare, ChevronRight, FolderKanban, ListTree, Network, Plus } from 'lucide-react'
+import { ArrowLeftRight, CheckSquare, ChevronRight, FolderKanban, ListTree, Network, Plus } from 'lucide-react'
 import { SHEET_VIEW } from '@/domain/route'
 import type { SheetView } from '@/domain/route'
 import type { CrumbItem } from '@/domain/tree/forest'
@@ -11,6 +11,7 @@ export interface SheetToolsProps {
   readonly nudged: boolean
   readonly crumbs: readonly CrumbItem[]
   readonly onView: (next: SheetView) => void
+  readonly onFlipSide?: () => void
   readonly onAutoGroup: () => void
   readonly onToggleMulti: () => void
   readonly onNewTopic: () => void
@@ -31,6 +32,11 @@ export function SheetTools(props: SheetToolsProps): ReactElement {
     <>
       <div className="board-tools">
         <ViewSwitch view={props.view} onView={props.onView} />
+        {props.onFlipSide ? (
+          <button type="button" aria-label="Swap split side" onClick={props.onFlipSide}>
+            <ArrowLeftRight size={ICON_SIZE} />
+          </button>
+        ) : null}
         <button
           type="button"
           className={props.nudged ? CLS_NUDGE : undefined}
@@ -95,7 +101,7 @@ function CrumbNav({
 }: {
   readonly crumbs: readonly CrumbItem[]
   readonly onCrumb: (nodeId: string | null) => void
-}): ReactElement {
+}): ReactElement | null {
   const navRef = useRef<HTMLElement | null>(null)
   const tailId = crumbs.at(-1)?.id ?? ''
 
@@ -104,6 +110,10 @@ function CrumbNav({
       navRef.current.scrollLeft = MAX_SCROLL_X
     }
   }, [tailId, crumbs.length])
+
+  if (crumbs.length <= 1) {
+    return null
+  }
 
   return (
     <nav ref={navRef} className="board-crumbs" aria-label="Focus">

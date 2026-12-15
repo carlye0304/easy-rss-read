@@ -1,0 +1,340 @@
+/* 自由画布升级：流程图形状、4角缩放手柄、draw.io 淡蓝对齐标线、线上标签、工程图纸风、压感墨水层 */
+
+/* 1. 工程图纸风（在外观设置中与暖纸手账一键切换） */
+.board-sheet[data-style='blueprint'] .board-canvas {
+  background-color: color-mix(in srgb, var(--bg) 96%, #e6edf5);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink-1) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink-1) 5%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.board-sheet[data-style='blueprint'] .board-node:not([data-shape='pill']):not([data-shape='diamond']):not([data-shape='text']) {
+  border-radius: 6px;
+  border-color: color-mix(in srgb, var(--ink-1) 22%, transparent);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+}
+
+.board-sheet[data-style='blueprint'] .board-node[data-shape='pill'] {
+  border-color: color-mix(in srgb, var(--ink-1) 22%, transparent);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+}
+
+.board-sheet[data-style='blueprint'] .board-node h3 {
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+
+.board-sheet[data-style='blueprint'] .board-copy {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.board-sheet[data-style='blueprint'] .board-frame {
+  border-style: solid;
+  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--ink-1) 12%, transparent);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+}
+
+.board-sheet[data-style='blueprint'] .node-handle {
+  border-radius: 2px;
+  border-color: #2563EB;
+}
+
+.board-sheet[data-style='blueprint'] .node-size-tag {
+  color: #2563EB;
+}
+
+/* 2. 流程图节点形状（起止胶囊 / 决策菱形 / 无框便签） */
+.board-node[data-shape='pill'] {
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 20px;
+}
+
+.board-node[data-shape='pill'] .board-copy:not([data-lead]),
+.board-node[data-shape='diamond'] .board-copy:not([data-lead]) {
+  display: none;
+}
+
+.board-node[data-shape='pill'] h3,
+.board-node[data-shape='diamond'] h3 {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.board-node[data-shape='diamond'] h3 {
+  font-size: 13px;
+  line-height: 1.3;
+  max-width: 100%;
+}
+
+.board-node[data-shape='text'] {
+  border: 1px dashed transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 8px;
+}
+
+.board-node[data-shape='text']:hover,
+.board-node[data-shape='text'].is-chosen {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.board-node[data-shape='diamond'] {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 30px;
+}
+
+.board-node[data-shape='diamond'] > :is(h3, p, .board-origins) {
+  position: relative;
+  z-index: 1;
+}
+
+.diamond-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.diamond-bg polygon {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--ink-1) 24%, transparent);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.board-node[data-shape='diamond'].is-chosen .diamond-bg polygon {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+/* 3. 四角自由缩放手柄（鼠标 / 触控 / Apple Pencil 均可直接拖动调节长宽） */
+.node-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(30, 26, 20, .14);
+  z-index: 4;
+  touch-action: none;
+}
+
+.node-handle::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.node-handle.is-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.node-handle.is-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.node-handle.is-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.node-handle.is-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+
+.board-node .board-wire-port {
+  top: 50%;
+  bottom: auto;
+  right: -22px;
+  transform: translateY(-50%);
+}
+
+.node-size-tag {
+  position: absolute;
+  right: 0;
+  bottom: -22px;
+  font: 500 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* 4. draw.io 式淡蓝智能对齐标线 */
+.board-guide-line {
+  stroke: #38BDF8;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.board-guide-line[data-kind='center'] {
+  stroke: #0EA5E9;
+  stroke-dasharray: none;
+}
+
+/* 5. 线上可编辑文字标签 */
+.board-rel-lbl {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: calc(var(--z-tree) + 1);
+  padding: 2px 7px;
+  min-height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font: 500 11.5px/1.2 var(--sans);
+  white-space: nowrap;
+  cursor: text;
+}
+
+.board-rel-lbl:hover {
+  color: var(--ink-1);
+}
+
+.board-rel-edit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-pop);
+}
+
+.board-rel-edit input {
+  width: 112px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--ink-1);
+  font: 500 12px var(--sans);
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(30, 26, 20, .1);
+}
+
+/* 6. 极简悬浮画布形状 + 压感画笔工具条 */
+.canvas-dock {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-tools);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--round);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 16px rgba(43, 38, 32, .07);
+}
+
+.dock-btn {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition: background-color var(--t1), color var(--t1);
+}
+
+.dock-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.dock-btn[aria-pressed='true'] {
+  background: var(--ink-1);
+  color: var(--surface);
+}
+
+.dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--edge);
+  margin: 0 3px;
+}
+
+.dock-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dock-swatch-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+}
+
+.dock-swatch {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c, #231F1B);
+}
+
+.dock-swatch-btn[aria-pressed='true'] .dock-swatch {
+  outline: 2px solid var(--ink-1);
+  outline-offset: 2px;
+}
+
+/* 7. 全区域压感墨水图层（画布世界坐标 + 文章正文随滚坐标） */
+.article-col {
+  position: relative;
+}
+
+.ink-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: calc(var(--z-tree) + 2);
+}
+
+.ink-layer.is-world {
+  width: 1px;
+  height: 1px;
+}
+
+.ink-layer.is-doc {
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+}
+
+.board-canvas:has(.ink-layer[data-draw]),
+.article-col:has(.ink-layer[data-draw]) {
+  cursor: crosshair;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.board-canvas:has(.ink-layer[data-mode='eraser']),
+.article-col:has(.ink-layer[data-mode='eraser']) {
+  cursor: cell;
+}
+
+.ink-pen {
+  stroke: none;
+  pointer-events: none;
+}
+
+.ink-marker {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}

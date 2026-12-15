@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { MapEdge, MapNode } from '@easy-rss/shared'
+import type { CanvasStyle, MapEdge, MapNode } from '@easy-rss/shared'
 import { boardLabel, cardView } from '@/domain/board'
 import { ROOM } from '@/domain/route'
 import type { SheetView } from '@/domain/route'
@@ -8,9 +8,9 @@ import { buildCrumbs, flattenTree } from '@/domain/tree/forest'
 import type { CrumbItem, FlatRow } from '@/domain/tree/forest'
 import { layoutForest } from '@/domain/tree/layout'
 import type { MapLayout } from '@/domain/tree/layout'
-import { buildRelEdges } from '@/domain/tree/viewport'
+import { buildRelEdges, expandBounds } from '@/domain/tree/viewport'
 import type { RelLine } from '@/domain/tree/viewport'
-import { fixStudioBoard, setSheetView, useApp } from '@/store/app-store'
+import { fixStudioBoard, flipMapSide, setSheetView, useApp } from '@/store/app-store'
 import { openBoard, revealNode, useBoard } from '@/store/board-store'
 import type { BoardSnap } from '@/store/board-store'
 import { useTreeFlip } from '@/views/board/useTreeFlip'
@@ -19,6 +19,7 @@ import type { FlipOut } from '@/views/board/useTreeFlip'
 export interface PanelData {
   readonly snap: BoardSnap
   readonly viewMode: SheetView
+  readonly canvasStyle: CanvasStyle
   readonly title: string
   readonly nodes: readonly MapNode[]
   readonly rows: readonly FlatRow[]
@@ -34,6 +35,7 @@ export interface PanelData {
   readonly worldRef: RefObject<HTMLDivElement | null>
   readonly onHeight: (nodeId: string, height: number) => void
   readonly changeView: (next: SheetView) => void
+  readonly onFlipSide: () => void
 }
 
 interface TreeMemo {
@@ -81,6 +83,7 @@ export function usePanelData(): PanelData {
   return {
     snap,
     viewMode,
+    canvasStyle: app.prefs.canvasStyle,
     title,
     nodes,
     ...memo,
@@ -91,6 +94,7 @@ export function usePanelData(): PanelData {
     worldRef,
     onHeight,
     changeView,
+    onFlipSide: flipMapSide,
   }
 }
 
@@ -151,8 +155,12 @@ function _useTreeMemo(
   heights: Readonly<Record<string, number>>,
 ): TreeMemo {
   const rows = useMemo(() => flattenTree(nodes, focusId), [nodes, focusId])
-  const layout = useMemo(() => layoutForest(nodes, focusId, heights), [nodes, focusId, heights])
-  const relEdges = useMemo(() => buildRelEdges(edges, layout.spots), [edges, layout.spots])
+  const baseLayout = useMemo(() => layoutForest(nodes, focusId, heights), [nodes, focusId, heights])
+  const relEdges = useMemo(() => buildRelEdges(edges, baseLayout.spots), [edges, baseLayout.spots])
+  const layout = useMemo(
+    () => ({ ...baseLayout, bounds: expandBounds(baseLayout.bounds, relEdges) }),
+    [baseLayout, relEdges],
+  )
   const crumbs = useMemo(
     () => buildCrumbs(title, nodes, focusId, (item) => cardView(item).title),
     [title, nodes, focusId],

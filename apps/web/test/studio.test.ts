@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NODE_KIND } from '@easy-rss/shared'
+import { NODE_KIND, NODE_SHAPE } from '@easy-rss/shared'
 import type { BoardArt, MapNode } from '@easy-rss/shared'
 import { ROOM, ROOT_ROUTE, SHEET_VIEW, formatRoute, parseRoute } from '@/domain/route'
 import {
@@ -28,6 +28,10 @@ function makeNode(overrides: Partial<MapNode> & Pick<MapNode, 'id'>): MapNode {
     title: 'Art 1',
     x: 0,
     y: 0,
+    w: null,
+    h: null,
+    shape: NODE_SHAPE.CARD,
+    free: false,
     cardId: null,
     inbox: false,
     parentId: null,

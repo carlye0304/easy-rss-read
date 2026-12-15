@@ -84,41 +84,6 @@ export function removeTabArt(input: {
   })
 }
 
-export function orderBoardArts(
-  articles: readonly BoardArt[],
-  order: readonly string[] | undefined,
-): readonly BoardArt[] {
-  if (!order || order.length === 0) {
-    return articles
-  }
-  const map = new Map(articles.map((item) => [item.id, item]))
-  const out: BoardArt[] = []
-  for (const id of order) {
-    const found = map.get(id)
-    if (found) {
-      out.push(found)
-      map.delete(id)
-    }
-  }
-  return [...out, ...map.values()]
-}
-
-export function swapTabIds(
-  ids: readonly string[],
-  fromId: string,
-  toId: string,
-): readonly string[] {
-  const fromIdx = ids.indexOf(fromId)
-  const toIdx = ids.indexOf(toId)
-  if (fromIdx < 0 || toIdx < 0) {
-    return ids
-  }
-  const next = [...ids]
-  next.splice(fromIdx, 1)
-  next.splice(toIdx, 0, fromId)
-  return next
-}
-
 function _useBoardSync(routeBoardId: string | null): void {
   useEffect(() => {
     let cancelled = false

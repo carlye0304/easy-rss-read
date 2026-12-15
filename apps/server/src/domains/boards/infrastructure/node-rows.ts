@@ -1,18 +1,18 @@
 import { z } from 'zod'
-import { NODE_KIND, mergedSchema } from '@easy-rss/shared'
+import { NODE_KIND, NODE_SHAPE, mergedSchema } from '@easy-rss/shared'
 import type { Anchor, ExcerptMark, MapNode, MergedItem } from '@easy-rss/shared'
 import { db } from '@/infra/db'
 
 const COLS = `id, board_id, kind, text, summary, color, article_id, pid, sid, source_id,
-  title, x, y, card_id, inbox, created_at, updated_at, parent_id, sort_order, collapsed,
+  title, x, y, w, h, shape, free, card_id, inbox, created_at, updated_at, parent_id, sort_order, collapsed,
   card_title, note, tag_color, is_frame, extra_json`
 
 const INSERT_SQL = `INSERT INTO map_nodes (${COLS}) VALUES (
   @id, @boardId, @kind, @text, @summary, @color, @articleId, @pid, @sid, @sourceId,
-  @title, @x, @y, @cardId, @inbox, @createdAt, @updatedAt, @parentId, @sortOrder, @collapsed,
+  @title, @x, @y, @w, @h, @shape, @free, @cardId, @inbox, @createdAt, @updatedAt, @parentId, @sortOrder, @collapsed,
   @cardTitle, @note, @tagColor, @isFrame, @extraJson)`
 const UPDATE_SQL = `UPDATE map_nodes SET text = @text, summary = @summary, color = @color,
-  x = @x, y = @y, card_id = @cardId, inbox = @inbox, updated_at = @updatedAt,
+  x = @x, y = @y, w = @w, h = @h, shape = @shape, free = @free, card_id = @cardId, inbox = @inbox, updated_at = @updatedAt,
   parent_id = @parentId, sort_order = @sortOrder, collapsed = @collapsed, card_title = @cardTitle,
   note = @note, tag_color = @tagColor, is_frame = @isFrame, extra_json = @extraJson WHERE id = @id`
 const DELETE_SQL = 'DELETE FROM map_nodes WHERE id = ?'
@@ -41,6 +41,10 @@ const rowSchema = z.object({
   title: z.string(),
   x: z.number(),
   y: z.number(),
+  w: z.number().nullable(),
+  h: z.number().nullable(),
+  shape: z.nativeEnum(NODE_SHAPE),
+  free: z.number(),
   card_id: z.string().nullable(),
   inbox: z.number(),
   created_at: z.number(),
@@ -129,26 +133,40 @@ function _toParams(node: MapNode): Record<string, string | number | null> {
     text: node.text,
     summary: node.summary,
     color: node.color,
-    articleId: node.anchor?.articleId ?? null,
-    pid: node.anchor?.pid ?? null,
-    sid: node.anchor?.sid ?? null,
+    ..._anchorCols(node.anchor),
     sourceId: node.sourceId,
     title: node.title,
     x: node.x,
     y: node.y,
+    w: node.w,
+    h: node.h,
+    shape: node.shape,
+    free: _bit(node.free),
     cardId: node.cardId,
-    inbox: node.inbox ? 1 : 0,
+    inbox: _bit(node.inbox),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     parentId: node.parentId,
     sortOrder: node.sortOrder,
-    collapsed: node.collapsed ? 1 : 0,
+    collapsed: _bit(node.collapsed),
     cardTitle: node.cardTitle,
     note: node.note,
     tagColor: node.tagColor,
-    isFrame: node.isFrame ? 1 : 0,
+    isFrame: _bit(node.isFrame),
     extraJson: JSON.stringify(node.extras),
   }
+}
+
+function _anchorCols(anchor: Anchor | null): Record<string, string | null> {
+  return {
+    articleId: anchor?.articleId ?? null,
+    pid: anchor?.pid ?? null,
+    sid: anchor?.sid ?? null,
+  }
+}
+
+function _bit(flag: boolean): number {
+  return flag ? 1 : 0
 }
 
 function _toNode(row: NodeRow): MapNode {
@@ -164,6 +182,10 @@ function _toNode(row: NodeRow): MapNode {
     title: row.title,
     x: row.x,
     y: row.y,
+    w: row.w,
+    h: row.h,
+    shape: row.shape,
+    free: row.free === 1,
     cardId: row.card_id,
     inbox: row.inbox === 1,
     parentId: row.parent_id,

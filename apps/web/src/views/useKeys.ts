@@ -9,6 +9,7 @@ import {
   closePanel,
   setPrefs,
   setRoom,
+  toggleMap,
 } from '@/store/app-store'
 import { runSync, setScope, stepArticle, stepFeed } from '@/store/feed-store'
 import {
@@ -22,11 +23,13 @@ import {
   toggleSentPin,
 } from '@/store/reader-store'
 import { closeLook, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
+import { PILL_MODE, isPillOpen, setPillMode, toggleIsland, tutorStore } from '@/store/tutor-store'
 import { speak } from '@/util/speech'
 
 const KEY_ESC = 'Escape'
 const KEY_SLASH = '/'
 const KEY_QMARK = '?'
+const KEY_K = 'k'
 const KEY_ONE = '1'
 const KEY_TWO = '2'
 const KEY_THREE = '3'
@@ -69,6 +72,7 @@ const READ_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
   s: () => { _runTarget((t) => { void toggleCardAt(t.sid, t.word) }) },
   m: () => { _runTarget((t) => { void toggleExcerptAt(t.pid, t.sid) }) },
   p: () => { _runTarget((t) => { speak(t.word ?? t.text) }) },
+  '\\': () => { toggleMap() },
 })
 
 const SHIFT_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
@@ -93,25 +97,38 @@ export function useGlobalKeys(keysOpen: boolean, setKeysOpen: (open: boolean) =>
         return
       }
       const room = appStore.get().route.room
+      if (_isCmdK(ev, room)) {
+        ev.preventDefault()
+        toggleIsland()
+        return
+      }
       if (_isEditing(ev.target) || room === ROOM.REVIEW) {
         return
       }
       if (_sysKey(ev, keysOpen, setKeysOpen)) {
         return
       }
-      if (room === ROOM.SHELF && ev.altKey) {
-        _runAlt(ev)
-        return
-      }
-      if (room === ROOM.STUDIO && !_inBoardSheet(ev.target)) {
-        _handleReadKey(ev)
-      }
+      _roomKey(ev, room)
     }
     window.addEventListener(EVT_KEY, onKey)
     return () => {
       window.removeEventListener(EVT_KEY, onKey)
     }
   }, [keysOpen, setKeysOpen])
+}
+
+function _roomKey(ev: KeyboardEvent, room: Room): void {
+  if (room === ROOM.SHELF && ev.altKey) {
+    _runAlt(ev)
+    return
+  }
+  if (room === ROOM.STUDIO && !_inBoardSheet(ev.target)) {
+    _handleReadKey(ev)
+  }
+}
+
+function _isCmdK(ev: KeyboardEvent, room: Room): boolean {
+  return room === ROOM.STUDIO && (ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === KEY_K
 }
 
 function _isEditing(target: EventTarget | null): boolean {
@@ -132,6 +149,10 @@ function _handleEsc(keysOpen: boolean, setKeysOpen: (open: boolean) => void): bo
   }
   if (appStore.get().panel !== PANEL.NONE) {
     closePanel()
+    return true
+  }
+  if (isPillOpen(tutorStore.get().pillMode)) {
+    setPillMode(PILL_MODE.ORB)
     return true
   }
   if (readerStore.get().look) {

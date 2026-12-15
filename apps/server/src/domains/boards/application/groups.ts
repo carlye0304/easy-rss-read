@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NODE_KIND } from '@easy-rss/shared'
+import { NODE_KIND, NODE_SHAPE } from '@easy-rss/shared'
 import type { BoardView, GroupIn, MapNode } from '@easy-rss/shared'
 import { placeNode } from '@/domains/boards/application/moves'
 import type { Slot } from '@/domains/boards/application/moves'
@@ -83,6 +83,10 @@ export function addTopic(near: MapNode, seed: TopicSeed, slot: Slot, now: number
     anchor: null,
     x: near.x,
     y: near.y,
+    w: null,
+    h: null,
+    shape: NODE_SHAPE.CARD,
+    free: false,
     cardId: null,
     inbox: false,
     parentId: null,

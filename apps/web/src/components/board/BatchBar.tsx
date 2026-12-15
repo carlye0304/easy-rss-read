@@ -7,9 +7,11 @@ import {
   IndentIncrease,
   Pencil,
   Plus,
+  Shapes,
   Trash2,
 } from 'lucide-react'
-import type { MapNode } from '@easy-rss/shared'
+import { NODE_SHAPE } from '@easy-rss/shared'
+import type { MapNode, NodeShape } from '@easy-rss/shared'
 import { FrameBoxIcon, LayersPlusIcon } from '@/components/board/BoardGlyphs'
 import type { DotStyle } from '@/components/board/NodeParts'
 import { BATCH_TAGS, TAG_NAME, tagVar } from '@/domain/board'
@@ -30,11 +32,18 @@ export interface BatchBarProps {
   readonly onAddChild: (nodeId: string) => void
   readonly onFrame: (nodeId: string) => void
   readonly onFocus: (nodeId: string) => void
+  readonly onShape: (nodeId: string, shape: NodeShape) => void
   readonly onEdit: (nodeId: string) => void
 }
 
 const MIN_PAIR = 2
 const ICON_SIZE = 19
+const SHAPE_ORDER: readonly NodeShape[] = [
+  NODE_SHAPE.CARD,
+  NODE_SHAPE.PILL,
+  NODE_SHAPE.DIAMOND,
+  NODE_SHAPE.TEXT,
+]
 
 export function BatchBar(props: BatchBarProps): ReactElement | null {
   if (props.count <= 0) {
@@ -114,6 +123,9 @@ function SingleTools(props: SingleToolsProps): ReactElement {
       <button type="button" aria-label="Focus" onClick={() => props.onFocus(node.id)}>
         <Focus size={ICON_SIZE} />
       </button>
+      <button type="button" aria-label="Shape" onClick={() => props.onShape(node.id, _nextShape(node.shape))}>
+        <Shapes size={ICON_SIZE} />
+      </button>
       <button type="button" aria-label="Edit" onClick={() => props.onEdit(node.id)}>
         <Pencil size={ICON_SIZE} />
       </button>
@@ -125,4 +137,9 @@ function SingleTools(props: SingleToolsProps): ReactElement {
       </button>
     </div>
   )
+}
+
+function _nextShape(cur: NodeShape): NodeShape {
+  const idx = SHAPE_ORDER.indexOf(cur)
+  return SHAPE_ORDER[(idx + 1) % SHAPE_ORDER.length] ?? NODE_SHAPE.CARD
 }

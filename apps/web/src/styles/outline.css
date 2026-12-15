@@ -26,7 +26,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 66px;
+  min-height: 52px;
   margin-left: var(--indent, 0px);
   touch-action: pan-y;
   background: none;
@@ -34,7 +34,7 @@
   border-bottom: var(--line);
   box-shadow: none;
   border-radius: 0;
-  padding: 6px 0;
+  padding: 5px 4px;
   gap: 7px;
   cursor: default;
 }
@@ -55,7 +55,8 @@
 }
 
 .board-node.is-line h3 {
-  font-size: 19px;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .board-line-text {
@@ -109,28 +110,17 @@
   flex: none;
 }
 
-.board-node.is-line .board-anchor,
 .board-node.is-line .board-tick {
   position: static;
   box-shadow: none;
   flex: none;
 }
 
-.board-node.is-line .board-anchor {
-  color: var(--accent);
-  background: none;
-}
-
 .board-node.is-line.is-mounted {
-  border-radius: 9px;
-  background: var(--accent-soft);
-}
-
-.board-node.is-line.is-mounted::after {
-  inset: 0;
-  border-radius: 9px;
-  border-width: 1px;
+  border-radius: 8px;
+  border-color: transparent;
   box-shadow: none;
+  background: var(--accent-soft);
 }
 
 .board-node.is-line.is-chosen {

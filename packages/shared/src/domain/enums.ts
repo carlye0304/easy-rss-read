@@ -56,3 +56,50 @@ export const CONFIG_FROM = Object.freeze({
 } as const)
 
 export type ConfigFrom = (typeof CONFIG_FROM)[keyof typeof CONFIG_FROM]
+
+export const TUTOR_ROLE = Object.freeze({
+  USER: 'user',
+  TUTOR: 'tutor',
+} as const)
+
+export type TutorRole = (typeof TUTOR_ROLE)[keyof typeof TUTOR_ROLE]
+
+export const STEP_STAGE = Object.freeze({
+  PREREQ: 'prereq',
+  CORE: 'core',
+  DEEP: 'deep',
+} as const)
+
+export type StepStage = (typeof STEP_STAGE)[keyof typeof STEP_STAGE]
+
+export const STEP_SRC = Object.freeze({
+  RSS: 'rss',
+  WEB: 'web',
+} as const)
+
+export type StepSrc = (typeof STEP_SRC)[keyof typeof STEP_SRC]
+
+export const TUTOR_PHASE = Object.freeze({
+  CLARIFY: 'clarify',
+  READY: 'ready',
+  STUDY: 'study',
+} as const)
+
+export type TutorPhase = (typeof TUTOR_PHASE)[keyof typeof TUTOR_PHASE]
+
+export const BRANCH_STATE = Object.freeze({
+  ACTIVE: 'active',
+  FOLDED: 'folded',
+  PROMOTED: 'promoted',
+} as const)
+
+export type BranchState = (typeof BRANCH_STATE)[keyof typeof BRANCH_STATE]
+
+export const TUTOR_ACT = Object.freeze({
+  NONE: 'none',
+  CANVAS: 'canvas',
+  BRANCH: 'branch',
+  GUIDE: 'guide',
+} as const)
+
+export type TutorActKind = (typeof TUTOR_ACT)[keyof typeof TUTOR_ACT]

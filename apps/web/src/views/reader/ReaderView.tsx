@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ReactElement, RefObject } from 'react'
-import { ArticleHead } from '@/components/reader/ArticleHead'
 import { ParaBlock } from '@/components/reader/ParaBlock'
 import type { ParaBlockProps } from '@/components/reader/ParaBlock'
 import { indexNodeHits } from '@/domain/studio/split'
@@ -10,7 +9,8 @@ import { useApp } from '@/store/app-store'
 import { revealNode, useBoard } from '@/store/board-store'
 import { activeParas, toggleSentPin, useReader } from '@/store/reader-store'
 import { closeLook, lookupAt, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
-import { ReaderOverlays } from '@/views/reader/ReaderOverlays'
+import { ReaderGuideEnd, ReaderGuideTop, useArtFocus } from '@/views/reader/ReaderGuide'
+import { ArticleInkHost, ReaderOverlays } from '@/views/reader/ReaderOverlays'
 import { useRailHover } from '@/views/reader/useRailHover'
 import { trackScroll, useReaderPos } from '@/views/reader/useReaderScroll'
 import type { AnchorSnap } from '@/views/reader/useReaderScroll'
@@ -148,12 +148,18 @@ interface BodyProps {
 }
 
 function ArticleBody(props: BodyProps): ReactElement {
+  const app = useApp()
   const snap = useReader()
   const marks = useMemo(() => indexMarks(props.detail.words), [props.detail.words])
   const paras = activeParas(props.detail)
+  const focusPid = !app.route.sid ? app.route.pid : null
+  const focusMap = useArtFocus(props.detail.id)
+  const colRef = useRef<HTMLElement | null>(null)
+
   return (
-    <article className="article-col" lang="en">
-      <ArticleHead detail={props.detail} now={Date.now()} />
+    <article ref={colRef} className="article-col" lang="en">
+      <ArticleInkHost articleId={props.detail.id} colRef={colRef} />
+      <ReaderGuideTop detail={props.detail} />
       {paras.map((para) => (
         <ParaBlock
           key={para.pid}
@@ -172,6 +178,8 @@ function ArticleBody(props: BodyProps): ReactElement {
           focusSid={snap.focusSid}
           pulseSid={snap.pulseSid}
           sweepSid={snap.sweepSid}
+          focusPara={focusPid === para.pid}
+          focusTag={focusMap.get(para.pid)}
           onHover={props.onHover}
           onWord={_openWord}
           onLocate={props.onLocate}
@@ -181,6 +189,7 @@ function ArticleBody(props: BodyProps): ReactElement {
           onZoomImg={props.onZoom}
         />
       ))}
+      <ReaderGuideEnd articleId={props.detail.id} />
     </article>
   )
 }

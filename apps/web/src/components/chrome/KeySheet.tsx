@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Languages,
   ListTree,
+  Orbit,
   PanelRight,
   RefreshCw,
   Sparkles,
@@ -39,6 +40,7 @@ export function KeySheet({ onClose }: KeySheetProps): ReactElement {
         <KeyPair cap="R"><RefreshCw size={16} strokeWidth={STROKE} /></KeyPair>
         <KeyPair cap="P"><Volume2 size={16} strokeWidth={STROKE} /></KeyPair>
         <KeyPair cap="⌘L"><ListTree size={16} strokeWidth={STROKE} /></KeyPair>
+        <KeyPair cap="⌘K"><Orbit size={16} strokeWidth={STROKE} /></KeyPair>
       </div>
     </div>
   )

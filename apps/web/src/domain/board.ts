@@ -93,9 +93,7 @@ const CSS_MAP: Readonly<Record<TagTone, string>> = Object.freeze({
 })
 
 const DEFAULT_ORIGIN = 'var(--accent)'
-const LEAD_WORDS = 4
 const SEP = ' · '
-const SPACE = ' '
 const MAIN_KEY = '0'
 const HASH_PREFIX = '#'
 const VAR_PREFIX = 'var('
@@ -175,20 +173,12 @@ function _topicCard(body: string, fallback: string, note: string): CardText {
 }
 
 function _excerptCard(body: string, fallback: string, note: string): CardText {
-  const title = _leadWords(body) || fallback.trim()
-  return { title, copy: body, subline: note || body }
+  const clean = body || fallback.trim()
+  return { title: '', copy: clean, subline: note }
 }
 
 function _isRawColor(val: string): boolean {
   return val.startsWith(HASH_PREFIX) || val.startsWith(VAR_PREFIX)
-}
-
-function _leadWords(text: string): string {
-  if (!text) {
-    return ''
-  }
-  const parts = text.split(/\s+/).filter(Boolean)
-  return parts.slice(0, LEAD_WORDS).join(SPACE)
 }
 
 function _originLabel(title: string, text: string): string {

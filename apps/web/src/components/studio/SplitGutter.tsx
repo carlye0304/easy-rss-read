@@ -5,6 +5,7 @@ import { SPLIT_DEF, SPLIT_MAX, SPLIT_MIN, clampSplit, stepSplit } from '@/domain
 
 export interface SplitGutterProps {
   readonly split: number
+  readonly flipped?: boolean
   readonly stageRef: RefObject<HTMLDivElement | null>
   readonly onChange: (next: number, animated: boolean) => void
 }
@@ -21,8 +22,8 @@ const KEY_RIGHT = 'ArrowRight'
 const KEY_HOME = 'Home'
 
 // 28%–72% 可拖拉分屏中缝：靠近中点自动吸附，双击以 280ms 缓动复位 50/50
-export function SplitGutter({ split, stageRef, onChange }: SplitGutterProps): ReactElement {
-  const drag = useGutterDrag(stageRef, onChange)
+export function SplitGutter({ split, flipped = false, stageRef, onChange }: SplitGutterProps): ReactElement {
+  const drag = useGutterDrag(stageRef, flipped, onChange)
   return (
     <div
       className="split-gutter"
@@ -49,6 +50,7 @@ export function SplitGutter({ split, stageRef, onChange }: SplitGutterProps): Re
 
 function useGutterDrag(
   stageRef: RefObject<HTMLDivElement | null>,
+  flipped: boolean,
   onChange: (next: number, animated: boolean) => void,
 ): GutterBind {
   const draggingRef = useRef(false)
@@ -65,7 +67,8 @@ function useGutterDrag(
     if (!rect || rect.width <= 0) {
       return
     }
-    const pct = clampSplit(((ev.clientX - rect.left) / rect.width) * HUNDRED)
+    const offset = flipped ? rect.right - ev.clientX : ev.clientX - rect.left
+    const pct = clampSplit((offset / rect.width) * HUNDRED)
     onChange(pct, false)
   }
   const onStop = (): void => {

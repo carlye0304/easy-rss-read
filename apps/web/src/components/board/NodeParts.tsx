@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, KeyboardEvent, ReactElement } from 'react'
-import { Anchor, Check, Minus, X } from 'lucide-react'
+import { ArrowUpRight, Check, Minus, X } from 'lucide-react'
 import type { Anchor as NodeAnchor } from '@easy-rss/shared'
 import { EDITOR_TAGS, TAG_NAME, resolveTone, tagVar } from '@/domain/board'
 import type { OriginDot, TagTone } from '@/domain/board'
@@ -8,6 +8,7 @@ import type { OriginDot, TagTone } from '@/domain/board'
 export interface NodeVisual {
   readonly mounted: boolean
   readonly chosen: boolean
+  readonly ticked: boolean
   readonly editing: boolean
   readonly dragging: boolean
   readonly nestTarget: boolean
@@ -26,7 +27,6 @@ export interface OriginDotsProps {
 }
 
 export interface MountBadgesProps {
-  readonly mounted: boolean
   readonly chosen: boolean
 }
 
@@ -64,8 +64,9 @@ const CLS_FOLD_CLOSED = 'board-fold is-closed'
 const SPACE = ' '
 const KEY_ESC = 'Escape'
 const KEY_ENTER = 'Enter'
-const BADGE_ICON = 15
+const BADGE_ICON = 12
 const FOLD_ICON = 12
+const SRC_ICON = 11
 const FORM_ICON = 18
 
 export function buildNodeClass(
@@ -103,46 +104,36 @@ export function OriginDots({ items, onOpenSrc }: OriginDotsProps): ReactElement 
   }
   return (
     <div className="board-origins">
-      {items.map((item) => {
-        const dotStyle: DotStyle = { '--c': item.color }
-        return (
-          <button
-            key={item.key}
-            type="button"
-            aria-label={item.label}
-            title={item.label}
-            onPointerDown={(ev) => ev.stopPropagation()}
-            onDoubleClick={(ev) => ev.stopPropagation()}
-            onClick={(ev) => {
-              ev.stopPropagation()
-              onOpenSrc(item.anchor)
-            }}
-          >
-            <i className="board-dot" style={dotStyle} aria-hidden="true" />
-          </button>
-        )
-      })}
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          className="board-origin-link"
+          aria-label={item.label}
+          title={item.label}
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onDoubleClick={(ev) => ev.stopPropagation()}
+          onClick={(ev) => {
+            ev.stopPropagation()
+            onOpenSrc(item.anchor)
+          }}
+        >
+          <ArrowUpRight size={SRC_ICON} strokeWidth={1.7} aria-hidden="true" />
+          <span className="board-origin-txt" data-content="">{item.label}</span>
+        </button>
+      ))}
     </div>
   )
 }
 
-export function MountBadges({ mounted, chosen }: MountBadgesProps): ReactElement | null {
-  if (!mounted && !chosen) {
+export function MountBadges({ chosen }: MountBadgesProps): ReactElement | null {
+  if (!chosen) {
     return null
   }
   return (
-    <>
-      {mounted ? (
-        <i className="board-anchor" aria-hidden="true">
-          <Anchor size={BADGE_ICON} strokeWidth={2} />
-        </i>
-      ) : null}
-      {chosen ? (
-        <i className="board-tick" aria-hidden="true">
-          <Check size={BADGE_ICON} strokeWidth={2} />
-        </i>
-      ) : null}
-    </>
+    <i className="board-tick" aria-hidden="true">
+      <Check size={BADGE_ICON} strokeWidth={2.2} />
+    </i>
   )
 }
 

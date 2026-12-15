@@ -1,11 +1,11 @@
 import { useRef } from 'react'
 import type { CSSProperties, PointerEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { ArtPicker } from '@/components/studio/ArtPicker'
-import { PaperTabs } from '@/components/studio/PaperTabs'
 import { SplitGutter } from '@/components/studio/SplitGutter'
 import { StudioHeader } from '@/components/studio/StudioHeader'
 import { DETENT } from '@/domain/studio/split'
 import type { Detent } from '@/domain/studio/split'
+import { MAP_SIDE } from '@/util/split-pref'
 import { studioAct, useStudio } from '@/views/studio/useStudio'
 import type { StudioModel } from '@/views/studio/useStudio'
 
@@ -13,6 +13,8 @@ export interface StudioViewProps {
   readonly isMobile: boolean
   readonly renderReader: (onLocate: (nodeId: string) => void) => ReactNode
   readonly boardPane: ReactNode
+  readonly briefPane: ReactNode
+  readonly islandPane: ReactNode
 }
 
 interface HandleBind {
@@ -29,21 +31,18 @@ const DETENT_FULL = 'full'
 const DETENT_HALF = 'half'
 const DETENT_PEEK = 'peek'
 
-export function StudioView({ isMobile, renderReader, boardPane }: StudioViewProps): ReactElement {
+export function StudioView({
+  isMobile,
+  renderReader,
+  boardPane,
+  briefPane,
+  islandPane,
+}: StudioViewProps): ReactElement {
   const model = useStudio()
   const stageRef = useRef<HTMLDivElement | null>(null)
   return (
     <section className="studio room-enter" aria-label="Study studio">
       <StudioTop model={model} />
-      <PaperTabs
-        articles={model.articles}
-        activeId={model.app.route.articleId}
-        pickerOpen={model.pickerOpen}
-        onSelect={model.onSelectTab}
-        onDrop={model.onDropTab}
-        onReorder={model.onReorderTab}
-        onTogglePicker={() => { model.setPickerOpen(!model.pickerOpen) }}
-      />
       {model.pickerOpen ? (
         <ArtPicker
           articles={model.feeds.articles}
@@ -52,13 +51,20 @@ export function StudioView({ isMobile, renderReader, boardPane }: StudioViewProp
           onClose={() => { model.setPickerOpen(false) }}
         />
       ) : null}
-      <StudioStage
-        model={model}
-        isMobile={isMobile}
-        stageRef={stageRef}
-        renderReader={renderReader}
-        boardPane={boardPane}
-      />
+      {model.briefMode ? (
+        briefPane
+      ) : (
+        <>
+          <StudioStage
+            model={model}
+            isMobile={isMobile}
+            stageRef={stageRef}
+            renderReader={renderReader}
+            boardPane={boardPane}
+          />
+          {islandPane}
+        </>
+      )}
     </section>
   )
 }
@@ -69,7 +75,11 @@ function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {
     <StudioHeader
       board={board.view?.board ?? board.board}
       boards={board.boards}
-      hasArticle={Boolean(app.route.articleId)}
+      articles={model.articles}
+      activeArtId={app.route.articleId}
+      mapOpen={studioAct.isMapOpen(app.side)}
+      mapSide={app.mapSide}
+      tutorOpen={model.islandOpen}
       cleanOn={reader.detail?.cleanOn ?? true}
       cleanReady={reader.cleanReady}
       bilingual={app.prefs.bilingual}
@@ -79,6 +89,11 @@ function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {
       onShelf={studioAct.openShelf}
       onSwitchBoard={model.onSwitchBoard}
       onNewBoard={model.onNewBoard}
+      onSelectArt={model.onSelectTab}
+      onDropArt={model.onDropTab}
+      onAddArt={() => { model.setPickerOpen(true) }}
+      onToggleMap={studioAct.toggleMap}
+      onToggleTutor={studioAct.toggleTutor}
       onClean={studioAct.toggleClean}
       onTrans={studioAct.toggleBilingual}
       onStar={studioAct.toggleStar}
@@ -100,7 +115,10 @@ function StudioStage({
   readonly renderReader: StudioViewProps['renderReader']
   readonly boardPane: ReactNode
 }): ReactElement {
+  const showMap = studioAct.isMapOpen(model.app.side)
+  const mapLeft = model.app.mapSide === MAP_SIDE.LEFT
   const onLocate = (): void => {
+    studioAct.openMap()
     if (isMobile && model.detent === DETENT.PEEK) {
       model.setDetent(DETENT.HALF)
     }
@@ -109,18 +127,23 @@ function StudioStage({
     <div
       ref={stageRef}
       className="studio-stage"
+      data-solo={!showMap || undefined}
+      data-map-side={mapLeft ? MAP_SIDE.LEFT : undefined}
       data-reset={model.resetting || undefined}
-      style={_splitStyle(model.split)}
+      style={showMap ? _splitStyle(model.split) : undefined}
     >
       <div className="studio-left">{renderReader(onLocate)}</div>
-      {!isMobile ? (
+      {showMap && !isMobile ? (
         <SplitGutter
           split={model.split}
+          flipped={mapLeft}
           stageRef={stageRef}
           onChange={model.onSplit}
         />
       ) : null}
-      <SheetHost model={model} isMobile={isMobile} stageRef={stageRef} boardPane={boardPane} />
+      {showMap ? (
+        <SheetHost model={model} isMobile={isMobile} stageRef={stageRef} boardPane={boardPane} />
+      ) : null}
     </div>
   )
 }

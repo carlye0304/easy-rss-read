@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Anchor, MapEdge, MapNode, NodeEdit, NodeKind, NodeSaved } from '@easy-rss/shared'
+import { NODE_SHAPE } from '@easy-rss/shared'
+import type { Anchor, MapEdge, MapNode, NodeEdit, NodeKind, NodeSaved, NodeShape } from '@easy-rss/shared'
 import { placeNode } from '@/domains/boards/application/moves'
 import { mustBoard, mustNode, relayout } from '@/domains/boards/application/view'
 import { inboxSpot } from '@/domains/boards/domain/layout'
@@ -27,6 +28,10 @@ export interface NodeDraft {
   isFrame?: boolean
   x?: number
   y?: number
+  w?: number
+  h?: number
+  shape?: NodeShape
+  free?: boolean
 }
 
 interface Placement {
@@ -64,14 +69,7 @@ export function getNode(boardId: string, nodeId: string): MapNode {
 export function editNode(boardId: string, nodeId: string, input: NodeEdit, now: number): MapNode {
   return withTx((): MapNode => {
     const node = mustNode(boardId, nodeId)
-    const moved = input.x !== undefined || input.y !== undefined
-    updateNode({
-      ..._editText(node, input),
-      x: input.x ?? node.x,
-      y: input.y ?? node.y,
-      inbox: input.inbox ?? (moved ? false : node.inbox),
-      updatedAt: now,
-    })
+    updateNode({ ..._editGeom(_editText(node, input), input), updatedAt: now })
     const reshaped = _reshape(node, input, now)
     if (reshaped || input.collapsed !== undefined || input.isFrame !== undefined) {
       relayout(boardId, now)
@@ -109,19 +107,58 @@ function _buildNode(boardId: string, draft: NodeDraft, now: number): MapNode {
     title: draft.title,
     x: place.spot.x,
     y: place.spot.y,
+    ..._shapeMeta(draft),
     cardId: null,
     inbox: place.inbox,
     parentId: null,
     sortOrder: draft.sortOrder ?? nextOrder(boardId, null),
     collapsed: false,
-    cardTitle: draft.cardTitle ?? '',
-    note: draft.note ?? '',
-    tagColor: draft.tagColor ?? '',
-    isFrame: draft.isFrame ?? false,
     extras: [],
     createdAt: now,
     updatedAt: now,
   }
+}
+
+function _shapeMeta(draft: NodeDraft): Pick<
+  MapNode,
+  'w' | 'h' | 'shape' | 'free' | 'cardTitle' | 'note' | 'tagColor' | 'isFrame'
+> {
+  return {
+    w: draft.w ?? null,
+    h: draft.h ?? null,
+    shape: draft.shape ?? NODE_SHAPE.CARD,
+    free: draft.free ?? false,
+    cardTitle: draft.cardTitle ?? '',
+    note: draft.note ?? '',
+    tagColor: draft.tagColor ?? '',
+    isFrame: draft.isFrame ?? false,
+  }
+}
+
+function _editGeom(node: MapNode, input: NodeEdit): MapNode {
+  const moved = input.x !== undefined || input.y !== undefined
+  const freeDef = moved && input.parentId === undefined ? true : node.free
+  return {
+    ...node,
+    x: input.x ?? node.x,
+    y: input.y ?? node.y,
+    w: _optNum(input.w, node.w),
+    h: _optNum(input.h, node.h),
+    shape: input.shape ?? node.shape,
+    free: input.free ?? freeDef,
+    inbox: _nextInbox(node.inbox, moved, input.inbox),
+  }
+}
+
+function _optNum(next: number | null | undefined, cur: number | null): number | null {
+  return next === undefined ? cur : next
+}
+
+function _nextInbox(cur: boolean, moved: boolean, next: boolean | undefined): boolean {
+  if (next !== undefined) {
+    return next
+  }
+  return moved ? false : cur
 }
 
 // 落点：有父节点 → 先放父节点位置（随后整树重排）；给了坐标 → 用坐标；否则进收件区卡堆

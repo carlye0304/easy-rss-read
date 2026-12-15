@@ -43,3 +43,33 @@ export const SRS_GRADE = Object.freeze({
 } as const)
 
 export type SrsGrade = (typeof SRS_GRADE)[keyof typeof SRS_GRADE]
+
+export const NODE_SHAPE = Object.freeze({
+  CARD: 'card',
+  PILL: 'pill',
+  DIAMOND: 'diamond',
+  TEXT: 'text',
+} as const)
+
+export type NodeShape = (typeof NODE_SHAPE)[keyof typeof NODE_SHAPE]
+
+export const CANVAS_STYLE = Object.freeze({
+  PAPER: 'paper',
+  BLUEPRINT: 'blueprint',
+} as const)
+
+export type CanvasStyle = (typeof CANVAS_STYLE)[keyof typeof CANVAS_STYLE]
+
+export const INK_TOOL = Object.freeze({
+  PEN: 'pen',
+  MARKER: 'marker',
+} as const)
+
+export type InkTool = (typeof INK_TOOL)[keyof typeof INK_TOOL]
+
+export const INK_SCOPE = Object.freeze({
+  BOARD: 'board',
+  ARTICLE: 'article',
+} as const)
+
+export type InkScope = (typeof INK_SCOPE)[keyof typeof INK_SCOPE]

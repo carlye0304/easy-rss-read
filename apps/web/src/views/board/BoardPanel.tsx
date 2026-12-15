@@ -6,10 +6,10 @@ import { InlineEditor } from '@/components/board/NodeParts'
 import { OutlineList } from '@/components/board/OutlineList'
 import { SheetTools } from '@/components/board/SheetTools'
 import { SHEET_VIEW } from '@/domain/route'
+import { BoardInkHost, CanvasDockHost } from '@/views/board/free/InkHost'
 import { useBoardPanel } from '@/views/board/useBoardPanel'
 import type { PanelModel } from '@/views/board/useBoardPanel'
-import '@/styles/board.css'
-import '@/styles/outline.css'
+import '@/styles/board-all.css'
 
 export interface BoardPanelProps {
   readonly compact: boolean
@@ -26,6 +26,7 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
     <div
       ref={data.sheetRef}
       className="board-sheet"
+      data-style={data.canvasStyle}
       data-compact={compact || undefined}
       aria-label={data.title || DEFAULT_TITLE}
       onKeyDown={model.onSheetKey}
@@ -36,6 +37,7 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
         nudged={model.nudged}
         crumbs={data.crumbs}
         onView={data.changeView}
+        onFlipSide={compact ? undefined : data.onFlipSide}
         onAutoGroup={model.onAutoGroup}
         onToggleMulti={model.onToggleMulti}
         onNewTopic={model.onNewRoot}
@@ -43,12 +45,7 @@ export function BoardPanel({ compact }: BoardPanelProps): ReactElement {
       />
       <TopicModal model={model} />
       <PanelStage model={model} compact={compact} />
-      <BatchBar
-        count={data.snap.selectedIds.length}
-        multi={data.snap.multi}
-        singleNode={data.singleNode}
-        {...model.batchOps}
-      />
+      <BatchBar count={data.snap.selectedIds.length} multi={data.snap.multi} singleNode={data.singleNode} {...model.batchOps} />
       <DragOverlay ghost={drag.ghost} insertBar={drag.insertBar} />
     </div>
   )
@@ -69,13 +66,7 @@ function TopicModal({ model }: { readonly model: PanelModel }): ReactElement | n
   )
 }
 
-function PanelStage({
-  model,
-  compact,
-}: {
-  readonly model: PanelModel
-  readonly compact: boolean
-}): ReactElement {
+function PanelStage({ model, compact }: { readonly model: PanelModel; readonly compact: boolean }): ReactElement {
   const { data, drag } = model
   if (data.viewMode === SHEET_VIEW.OUTLINE) {
     return (
@@ -93,6 +84,7 @@ function PanelStage({
       />
     )
   }
+  const boardId = data.snap.view?.board.id ?? data.snap.board?.id ?? ''
   return (
     <MapStage
       title={data.title}
@@ -100,11 +92,15 @@ function PanelStage({
       worldRef={data.worldRef}
       layout={data.layout}
       relEdges={data.relEdges}
+      guides={model.guides}
+      liveBox={model.liveBox}
       wire={drag.wire}
       marquee={drag.marquee}
       viewport={data.flip.viewport}
       panAnimMs={data.flip.panMs}
       panning={drag.panning}
+      dock={<CanvasDockHost boardId={boardId} onAddShape={model.onAddShape} />}
+      inkLayer={<BoardInkHost boardId={boardId} canvasRef={data.canvasRef} viewport={data.flip.viewport} />}
       visualOf={model.visualOf}
       actions={model.cardActions}
       onCanvasDown={drag.onCanvasDown}
@@ -113,6 +109,7 @@ function PanelStage({
       onZoomStep={data.flip.zoomStep}
       onFit={() => data.flip.fitNow(FIT_MS)}
       onDropRel={model.onDropRel}
+      onEditRel={model.onEditRel}
       onNewTopic={model.onNewRoot}
     />
   )

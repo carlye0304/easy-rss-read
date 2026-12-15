@@ -5,7 +5,7 @@ import { formsOf, lemmatize } from '@/domains/ai/domain/lemma'
 import type { WordForm } from '@/domains/ai/domain/lemma'
 import { assignPids, localParas, plainParas } from '@/domains/ai/domain/paragraphs'
 import { readCleanHit } from '@/domains/ai/infrastructure/clean-store'
-import { selectLooks } from '@/domains/ai/infrastructure/word-store'
+import { recentLooked, selectLooks } from '@/domains/ai/infrastructure/word-store'
 import { hashText } from '@/util/hash'
 
 export interface CleanView {
@@ -38,6 +38,10 @@ export function wordForms(paras: readonly Para[]): WordForm[] {
 
 export function readLooks(lemmas: readonly string[]): Map<string, number> {
   return selectLooks([...new Set(lemmas)])
+}
+
+export function recentWords(limit: number): string[] {
+  return recentLooked(limit)
 }
 
 export function lemmaOf(word: string): string {

@@ -1,6 +1,7 @@
 import type { Article, BoardArt, BoardList, BoardPeek, BoardView } from '@easy-rss/shared'
 import { addArticle, boardArtIds, dropArticle } from '@/domains/boards/application/arts'
 import { articleCards } from '@/domains/feeds/application/articles'
+import { dropArtStep } from '@/domains/tutor/application/state'
 import { ERR_CODE, HTTP_STATUS, fail } from '@/infra/errors'
 
 // 书架封面卡最多叠放 3 篇文章
@@ -25,6 +26,7 @@ export function addStudyArt(boardId: string, articleId: string, now: number): Bo
 }
 
 export function dropStudyArt(boardId: string, articleId: string, now: number): BoardView {
+  dropArtStep(boardId, articleId)
   return studyView(dropArticle(boardId, articleId, now))
 }
 

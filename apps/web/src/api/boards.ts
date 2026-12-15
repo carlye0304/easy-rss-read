@@ -3,10 +3,12 @@ import {
   boardListSchema,
   boardSchema,
   boardViewSchema,
+  inkListSchema,
   mapEdgeSchema,
   mapNodeSchema,
   nodeCardSchema,
   nodeSavedSchema,
+  strokeSchema,
 } from '@easy-rss/shared'
 import type {
   Board,
@@ -15,6 +17,10 @@ import type {
   BoardView,
   EdgeIn,
   GroupIn,
+  InkList,
+  InkScope,
+  InkStroke,
+  InkStrokeIn,
   MapEdge,
   MapNode,
   MergeIn,
@@ -27,6 +33,7 @@ import type {
 import { HTTP, request, seg } from '@/api/client'
 
 const BOARDS_URL = '/api/boards'
+const INK_URL = '/api/ink'
 const AI_TIMEOUT_MS = 60_000
 
 export const CURRENT_BOARD = 'current'
@@ -78,8 +85,32 @@ export async function addEdge(boardId: string, input: EdgeIn): Promise<MapEdge> 
   })
 }
 
+export async function editEdge(boardId: string, edgeId: string, label: string): Promise<BoardView> {
+  return request(`${_boardUrl(boardId)}/edges/${seg(edgeId)}`, boardViewSchema, {
+    method: HTTP.PATCH,
+    body: { label },
+  })
+}
+
 export async function dropEdge(boardId: string, edgeId: string): Promise<BoardView> {
   return request(`${_boardUrl(boardId)}/edges/${seg(edgeId)}`, boardViewSchema, {
+    method: HTTP.DELETE,
+  })
+}
+
+export async function fetchInk(scope: InkScope, scopeId: string): Promise<InkList> {
+  return request(`${INK_URL}/${seg(scope)}/${seg(scopeId)}`, inkListSchema)
+}
+
+export async function postInk(scope: InkScope, scopeId: string, input: InkStrokeIn): Promise<InkStroke> {
+  return request(`${INK_URL}/${seg(scope)}/${seg(scopeId)}`, strokeSchema, {
+    method: HTTP.POST,
+    body: input,
+  })
+}
+
+export async function dropInk(scope: InkScope, scopeId: string, strokeId: string): Promise<InkList> {
+  return request(`${INK_URL}/${seg(scope)}/${seg(scopeId)}/${seg(strokeId)}`, inkListSchema, {
     method: HTTP.DELETE,
   })
 }

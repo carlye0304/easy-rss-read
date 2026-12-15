@@ -25,6 +25,8 @@ ON CONFLICT(lemma) DO UPDATE SET looks = looks + 1, last_at = excluded.last_at
 RETURNING looks`
 
 const LOOKS_SQL = 'SELECT lemma, looks FROM word_looks WHERE looks >= 1 AND lemma IN (SELECT value FROM json_each(?))'
+const RECENT_SQL = 'SELECT lemma FROM word_looks ORDER BY last_at DESC LIMIT ?'
+const lemmaSchema = z.object({ lemma: z.string() })
 
 const wordSchema = z.object({
   lemma: z.string(),
@@ -68,4 +70,11 @@ export function selectLooks(lemmas: string[]): Map<string, number> {
     }
   }
   return looks
+}
+
+export function recentLooked(limit: number): string[] {
+  return z
+    .array(lemmaSchema)
+    .parse(db().prepare(RECENT_SQL).all(limit))
+    .map((row) => row.lemma)
 }

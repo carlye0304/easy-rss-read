@@ -10,25 +10,27 @@ import {
 import type { Detent } from '@/domain/studio/split'
 import {
   PANEL,
+  SIDE_MODE,
   openShelf,
   setPanel,
+  setSide,
   setStudioArt,
+  toggleMap,
   useApp,
 } from '@/store/app-store'
-import type { AppSnap } from '@/store/app-store'
+import type { AppSnap, SideMode } from '@/store/app-store'
 import { useBoard } from '@/store/board-store'
 import type { BoardSnap } from '@/store/board-store'
 import { useFeeds } from '@/store/feed-store'
 import type { FeedSnap } from '@/store/feed-store'
 import { toggleArtStar, toggleBilingual, toggleClean, useReader } from '@/store/reader-store'
 import type { ReaderSnap } from '@/store/reader-store'
+import { isPillOpen, toggleIsland, useTutor } from '@/store/tutor-store'
 import { readSplit, writeSplit } from '@/util/split-pref'
 import {
   collectTabArt,
   createStudySet,
-  orderBoardArts,
   removeTabArt,
-  swapTabIds,
   switchStudySet,
   useStudioSync,
 } from '@/views/studio/studio-sync'
@@ -45,6 +47,8 @@ export interface StudioModel {
   readonly split: number
   readonly resetting: boolean
   readonly pickerOpen: boolean
+  readonly briefMode: boolean
+  readonly islandOpen: boolean
   readonly detent: Detent
   readonly dragPx: number | null
   readonly setPickerOpen: (open: boolean) => void
@@ -53,7 +57,6 @@ export interface StudioModel {
   readonly onSplit: (next: number, animated: boolean) => void
   readonly onSelectTab: (articleId: string) => void
   readonly onDropTab: (articleId: string) => void
-  readonly onReorderTab: (fromId: string, toId: string) => void
   readonly onPickArt: (articleId: string, alreadyBound: boolean) => void
   readonly onSwitchBoard: (boardId: string) => void
   readonly onNewBoard: () => void
@@ -72,11 +75,13 @@ export function useStudio(): StudioModel {
   const board = useBoard()
   const feeds = useFeeds()
   const reader = useReader()
+  const tutor = useTutor()
   const splitBox = _useSplitState()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [detent, setDetent] = useState<Detent>(DETENT.PEEK)
   const [dragPx, setDragPx] = useState<number | null>(null)
   const tabs = _useTabs(board, app, feeds, setPickerOpen)
+  const briefMode = _isBriefMode(app.route.articleId, app.route.boardId, tutor.view)
 
   useStudioSync({
     routeBoardId: app.route.boardId,
@@ -85,7 +90,7 @@ export function useStudio(): StudioModel {
     routeView: app.route.view,
     viewBoardId: tabs.bid,
     articles: tabs.articles,
-    fallbackArtId: feeds.articles[0]?.id ?? null,
+    fallbackArtId: briefMode ? null : (feeds.articles[0]?.id ?? null),
     enrolledRef: tabs.enrolledRef,
     setDetent,
   })
@@ -99,6 +104,8 @@ export function useStudio(): StudioModel {
     boundIds: tabs.boundIds,
     ...splitBox,
     pickerOpen,
+    briefMode,
+    islandOpen: isPillOpen(tutor.pillMode),
     detent,
     dragPx,
     setPickerOpen,
@@ -106,7 +113,6 @@ export function useStudio(): StudioModel {
     setDragPx,
     onSelectTab: setStudioArt,
     onDropTab: tabs.onDropTab,
-    onReorderTab: tabs.onReorderTab,
     onPickArt: tabs.onPickArt,
     onSwitchBoard: switchStudySet,
     onNewBoard: () => { createStudySet(app.route.articleId) },
@@ -117,6 +123,10 @@ export function useStudio(): StudioModel {
 
 export const studioAct = Object.freeze({
   openShelf,
+  openMap: () => { setSide(SIDE_MODE.MAP) },
+  toggleMap,
+  toggleTutor: toggleIsland,
+  isMapOpen: (side: SideMode) => side === SIDE_MODE.MAP,
   toggleClean: () => { void toggleClean() },
   toggleBilingual,
   toggleStar: () => { void toggleArtStar() },
@@ -130,7 +140,6 @@ interface TabBox {
   readonly boundIds: ReadonlySet<string>
   readonly enrolledRef: { current: Set<string> }
   readonly onDropTab: (artId: string) => void
-  readonly onReorderTab: (fromId: string, toId: string) => void
   readonly onPickArt: (artId: string, bound: boolean) => void
 }
 
@@ -140,13 +149,9 @@ function _useTabs(
   _feeds: FeedSnap,
   setPickerOpen: (open: boolean) => void,
 ): TabBox {
-  const [orders, setOrders] = useState<Readonly<Record<string, readonly string[]>>>({})
   const enrolledRef = useRef<Set<string>>(new Set())
   const bid = board.view?.board.id ?? null
-  const articles = useMemo(
-    () => orderBoardArts(board.view?.articles ?? [], bid ? orders[bid] : undefined),
-    [board.view?.articles, bid, orders],
-  )
+  const articles = board.view?.articles ?? []
   const boundIds = useMemo(() => new Set(articles.map((item) => item.id)), [articles])
   const onDropTab = (artId: string): void => {
     removeTabArt({
@@ -156,9 +161,6 @@ function _useTabs(
       activeArtId: app.route.articleId,
       enrolledRef,
     })
-  }
-  const onReorderTab = (fromId: string, toId: string): void => {
-    _reorderBoard(bid, articles, fromId, toId, setOrders)
   }
   const onPickArt = (artId: string, bound: boolean): void => {
     setPickerOpen(false)
@@ -170,7 +172,6 @@ function _useTabs(
     boundIds,
     enrolledRef,
     onDropTab,
-    onReorderTab,
     onPickArt,
   }
 }
@@ -192,16 +193,13 @@ function _useSplitState(): SplitState {
   return { split, resetting, onSplit }
 }
 
-function _reorderBoard(
-  boardId: string | null,
-  articles: readonly BoardArt[],
-  fromId: string,
-  toId: string,
-  setOrders: React.Dispatch<React.SetStateAction<Readonly<Record<string, readonly string[]>>>>,
-): void {
-  if (!boardId) {
-    return
+function _isBriefMode(
+  routeArtId: string | null,
+  routeBoardId: string | null,
+  view: ReturnType<typeof useTutor>['view'],
+): boolean {
+  if (routeArtId || !routeBoardId || !view || view.boardId !== routeBoardId) {
+    return false
   }
-  const next = swapTabIds(articles.map((item) => item.id), fromId, toId)
-  setOrders((prev) => ({ ...prev, [boardId]: next }))
+  return view.turns.length > 0
 }

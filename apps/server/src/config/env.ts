@@ -9,6 +9,7 @@ const MAX_TEXT_LEN = 256
 const DEFAULT_DB = './data/easy-rss.db'
 const DEFAULT_RSS = 'https://rss.spiralpuff.com'
 const DEFAULT_MODEL = 'gpt-4o-mini'
+const DEFAULT_SEARCH = 'https://api.deepseek.com'
 
 const ENV_NAMES = Object.freeze({
   dbPath: 'DB_PATH',
@@ -19,6 +20,14 @@ const ENV_NAMES = Object.freeze({
   aiBase: 'AI_BASE_URL',
   aiKey: 'AI_API_KEY',
   aiModel: 'AI_MODEL',
+  searchBase: 'SEARCH_BASE_URL',
+  searchKey: 'SEARCH_API_KEY',
+  tutorBase: 'TUTOR_BASE_URL',
+  tutorKey: 'TUTOR_API_KEY',
+  tutorModel: 'TUTOR_MODEL',
+  workerBase: 'WORKER_BASE_URL',
+  workerKey: 'WORKER_API_KEY',
+  workerModel: 'WORKER_MODEL',
   webDist: 'WEB_DIST',
 } as const)
 
@@ -28,6 +37,7 @@ const ENV_DEFAULTS: Readonly<Partial<Record<EnvKey, string>>> = Object.freeze({
   dbPath: DEFAULT_DB,
   rssUrl: DEFAULT_RSS,
   aiModel: DEFAULT_MODEL,
+  searchBase: DEFAULT_SEARCH,
 })
 
 const envSchema = z.strictObject({
@@ -40,6 +50,14 @@ const envSchema = z.strictObject({
   aiBase: z.string().trim().max(MAX_URL_LEN),
   aiKey: z.string().trim().max(MAX_TEXT_LEN),
   aiModel: z.string().trim().min(1).max(MAX_TEXT_LEN),
+  searchBase: z.string().trim().max(MAX_URL_LEN),
+  searchKey: z.string().trim().max(MAX_TEXT_LEN),
+  tutorBase: z.string().trim().max(MAX_URL_LEN),
+  tutorKey: z.string().trim().max(MAX_TEXT_LEN),
+  tutorModel: z.string().trim().max(MAX_TEXT_LEN),
+  workerBase: z.string().trim().max(MAX_URL_LEN),
+  workerKey: z.string().trim().max(MAX_TEXT_LEN),
+  workerModel: z.string().trim().max(MAX_TEXT_LEN),
   webDist: z.string().trim().max(MAX_PATH_LEN),
 })
 

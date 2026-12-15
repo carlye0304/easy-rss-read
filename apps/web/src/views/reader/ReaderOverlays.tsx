@@ -1,11 +1,15 @@
-import type { ReactElement } from 'react'
+import { useEffect } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import { INK_SCOPE } from '@easy-rss/shared'
 import type { ArtDetail } from '@easy-rss/shared'
+import { InkLayer } from '@/components/board/InkLayer'
 import { SentRail } from '@/components/reader/SentRail'
 import type { RailTarget } from '@/components/reader/SentRail'
 import { WordBubble } from '@/components/reader/WordBubble'
 import { findSentHit } from '@/domain/studio/split'
 import type { HitIndex } from '@/domain/studio/split'
 import { findCardMark } from '@/domain/words'
+import { eraseInkStroke, inkKey, loadInk, saveInkStroke, useInk } from '@/store/canvas/ink-store'
 import { toggleSentPin, useReader } from '@/store/reader-store'
 import type { WordLook } from '@/store/reader-store'
 import { toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
@@ -61,6 +65,36 @@ export function ReaderOverlays({
         </div>
       ) : null}
     </>
+  )
+}
+
+export function ArticleInkHost({
+  articleId,
+  colRef,
+}: {
+  readonly articleId: string
+  readonly colRef: RefObject<HTMLElement | null>
+}): ReactElement {
+  const ink = useInk()
+  const strokes = ink.buckets[inkKey(INK_SCOPE.ARTICLE, articleId)] ?? []
+
+  useEffect(() => {
+    void loadInk(INK_SCOPE.ARTICLE, articleId)
+  }, [articleId])
+
+  return (
+    <InkLayer
+      hostRef={colRef}
+      strokes={strokes}
+      mode={ink.mode}
+      color={ink.color}
+      toLocal={(client) => {
+        const rect = colRef.current?.getBoundingClientRect()
+        return rect ? { x: client.x - rect.left, y: client.y - rect.top } : client
+      }}
+      onSave={(tool, pts) => { void saveInkStroke(INK_SCOPE.ARTICLE, articleId, tool, pts) }}
+      onErase={(strokeId) => { void eraseInkStroke(INK_SCOPE.ARTICLE, articleId, strokeId) }}
+    />
   )
 }
 

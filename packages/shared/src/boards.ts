@@ -1,18 +1,23 @@
 import { z } from 'zod'
-import { EDGE_KIND, GROUP_MODE, NODE_KIND } from './domain/anchor'
+import { EDGE_KIND, GROUP_MODE, INK_SCOPE, INK_TOOL, NODE_KIND, NODE_SHAPE } from './domain/anchor'
 import { anchorSchema } from './feeds'
 import { cardSchema } from './cards'
 
 const ID_MAX = 160
 const NAME_MAX = 80
-const COLOR_MAX = 16
+const COLOR_MAX = 24
 const TEXT_MAX = 4000
 const COORD_MAX = 1_000_000
+const SIZE_MIN = 44
+const SIZE_MAX = 2400
 const ORDER_MAX = 100_000
 const PICK_MIN = 2
 const PICK_MAX = 500
+const STROKE_W_MAX = 48
+const PTS_MAX = 8000
 
 const coordSchema = z.number().min(-COORD_MAX).max(COORD_MAX)
+const sizeSchema = z.number().min(SIZE_MIN).max(SIZE_MAX)
 const idSchema = z.string().trim().min(1).max(ID_MAX)
 const orderSchema = z.number().int().min(0).max(ORDER_MAX)
 const pickSchema = z.array(idSchema).min(PICK_MIN).max(PICK_MAX)
@@ -80,6 +85,10 @@ export const mapNodeSchema = z.object({
   title: z.string(),
   x: z.number(),
   y: z.number(),
+  w: z.number().nullable(),
+  h: z.number().nullable(),
+  shape: z.nativeEnum(NODE_SHAPE),
+  free: z.boolean(),
   cardId: z.string().nullable(),
   inbox: z.boolean(),
   parentId: z.string().nullable(),
@@ -102,6 +111,7 @@ export const mapEdgeSchema = z.object({
   from: z.string(),
   to: z.string(),
   kind: z.nativeEnum(EDGE_KIND),
+  label: z.string(),
 })
 
 export type MapEdge = z.infer<typeof mapEdgeSchema>
@@ -142,6 +152,10 @@ export const nodeInSchema = z.strictObject({
   isFrame: z.boolean().optional(),
   x: coordSchema.optional(),
   y: coordSchema.optional(),
+  w: sizeSchema.optional(),
+  h: sizeSchema.optional(),
+  shape: z.nativeEnum(NODE_SHAPE).optional(),
+  free: z.boolean().optional(),
 })
 
 export type NodeIn = z.infer<typeof nodeInSchema>
@@ -152,6 +166,10 @@ export const nodeEditSchema = z.strictObject({
   color: z.string().trim().max(COLOR_MAX).optional(),
   x: coordSchema.optional(),
   y: coordSchema.optional(),
+  w: sizeSchema.nullable().optional(),
+  h: sizeSchema.nullable().optional(),
+  shape: z.nativeEnum(NODE_SHAPE).optional(),
+  free: z.boolean().optional(),
   inbox: z.boolean().optional(),
   cardTitle: z.string().trim().max(NAME_MAX).optional(),
   note: z.string().trim().max(TEXT_MAX).optional(),
@@ -168,9 +186,16 @@ export const edgeInSchema = z.strictObject({
   from: idSchema,
   to: idSchema,
   kind: z.nativeEnum(EDGE_KIND).optional(),
+  label: z.string().trim().max(NAME_MAX).optional(),
 })
 
 export type EdgeIn = z.infer<typeof edgeInSchema>
+
+export const edgeEditSchema = z.strictObject({
+  label: z.string().trim().max(NAME_MAX),
+})
+
+export type EdgeEdit = z.infer<typeof edgeEditSchema>
 
 export const artInSchema = z.strictObject({
   articleId: idSchema,
@@ -224,3 +249,36 @@ export const nodeCardSchema = z.object({
 })
 
 export type NodeCard = z.infer<typeof nodeCardSchema>
+
+// 手绘压感笔迹点：[x, y, pressure]（0..1）
+export const strokePtSchema = z.tuple([z.number(), z.number(), z.number()])
+
+export type StrokePt = z.infer<typeof strokePtSchema>
+
+export const strokeSchema = z.object({
+  id: z.string(),
+  scope: z.nativeEnum(INK_SCOPE),
+  scopeId: z.string(),
+  tool: z.nativeEnum(INK_TOOL),
+  color: z.string(),
+  width: z.number(),
+  points: z.array(strokePtSchema),
+  createdAt: z.number().int(),
+})
+
+export type InkStroke = z.infer<typeof strokeSchema>
+
+export const strokeInSchema = z.strictObject({
+  tool: z.nativeEnum(INK_TOOL),
+  color: z.string().trim().min(1).max(COLOR_MAX),
+  width: z.number().min(1).max(STROKE_W_MAX),
+  points: z.array(strokePtSchema).min(1).max(PTS_MAX),
+})
+
+export type InkStrokeIn = z.infer<typeof strokeInSchema>
+
+export const inkListSchema = z.object({
+  strokes: z.array(strokeSchema),
+})
+
+export type InkList = z.infer<typeof inkListSchema>

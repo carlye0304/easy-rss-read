@@ -93,6 +93,7 @@ const ALLOWED_DOMAIN_DEPS = Object.freeze({
   ai: ['feeds'],
   cards: ['feeds', 'ai'],
   boards: ['feeds', 'cards'],
+  tutor: [],
 })
 
 const SRC_ZONE_BY_DIR = Object.freeze({

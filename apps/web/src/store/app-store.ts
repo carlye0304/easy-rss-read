@@ -1,9 +1,11 @@
-import { FONT_FACE, PREFS_BASE, READ_SCOPE, THEME_MODE } from '@easy-rss/shared'
+import { CANVAS_STYLE, FONT_FACE, PREFS_BASE, READ_SCOPE, THEME_MODE } from '@easy-rss/shared'
 import type { PrefsEdit, UserPrefs } from '@easy-rss/shared'
 import { fetchPrefs, patchPrefs } from '@/api/prefs'
 import { ROOM, ROOT_ROUTE, formatRoute, parseRoute } from '@/domain/route'
 import type { Room, Route, SheetView } from '@/domain/route'
 import { onPathPop, pushPath, readPath } from '@/util/history'
+import { MAP_SIDE, readMapSide, writeMapSide } from '@/util/split-pref'
+import type { MapSide } from '@/util/split-pref'
 import { createStore, useStore } from '@/store/core'
 
 const UNDO_MS = 4000
@@ -16,6 +18,13 @@ export const PANEL = Object.freeze({
 } as const)
 
 export type Panel = (typeof PANEL)[keyof typeof PANEL]
+
+export const SIDE_MODE = Object.freeze({
+  NONE: 'none',
+  MAP: 'map',
+} as const)
+
+export type SideMode = (typeof SIDE_MODE)[keyof typeof SIDE_MODE]
 
 export interface UndoItem {
   readonly id: number
@@ -36,10 +45,13 @@ export interface AppSnap {
   readonly ready: boolean
   readonly panel: Panel
   readonly undo: UndoItem | null
+  readonly side: SideMode
+  readonly mapSide: MapSide
 }
 
 const BASE_PREFS: UserPrefs = Object.freeze({
   theme: THEME_MODE.AUTO,
+  canvasStyle: CANVAS_STYLE.PAPER,
   fontSize: PREFS_BASE.FONT_SIZE,
   font: FONT_FACE.SERIF,
   boardId: null,
@@ -60,6 +72,8 @@ export const appStore = createStore<AppSnap>({
   ready: false,
   panel: PANEL.NONE,
   undo: null,
+  side: SIDE_MODE.NONE,
+  mapSide: readMapSide(),
 })
 
 const lastRoutes = new Map<Room, Route>()
@@ -104,9 +118,31 @@ export function openShelf(): void {
   go(lastRoutes.get(ROOM.SHELF) ?? ROOT_ROUTE)
 }
 
-export function openStudio(boardId: string | null, articleId: string | null = null): void {
+export function setSide(side: SideMode): void {
+  appStore.set({ side })
+}
+
+export function toggleMap(): void {
+  const cur = appStore.get().side
+  appStore.set({ side: cur === SIDE_MODE.MAP ? SIDE_MODE.NONE : SIDE_MODE.MAP })
+}
+
+export function flipMapSide(): void {
+  const next = appStore.get().mapSide === MAP_SIDE.LEFT ? MAP_SIDE.RIGHT : MAP_SIDE.LEFT
+  writeMapSide(next)
+  appStore.set({ mapSide: next })
+}
+
+export function openStudio(
+  boardId: string | null,
+  articleId: string | null = null,
+  side?: SideMode,
+): void {
   const prev = lastRoutes.get(ROOM.STUDIO)
   const sameBoard = prev?.boardId === boardId
+  if (side !== undefined) {
+    appStore.set({ side })
+  }
   go({
     ...ROOT_ROUTE,
     room: ROOM.STUDIO,

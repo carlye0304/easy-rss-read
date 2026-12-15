@@ -6,7 +6,9 @@ import { log } from '@/infra/logger'
 import { boardRoutes } from '@/routes/boards'
 import { feedRoutes } from '@/routes/feeds'
 import { healthRoutes } from '@/routes/health'
+import { inkRoutes } from '@/routes/ink'
 import { studyRoutes } from '@/routes/study'
+import { tutorRoutes } from '@/routes/tutor'
 import { mountWeb } from '@/routes/web'
 
 const API_BASE = '/api'
@@ -24,6 +26,8 @@ export function createApp(): Hono {
   app.route(API_BASE, feedRoutes)
   app.route(API_BASE, studyRoutes)
   app.route(API_BASE, boardRoutes)
+  app.route(API_BASE, inkRoutes)
+  app.route(API_BASE, tutorRoutes)
   app.all(API_ALL, () => {
     fail(ERR_CODE.NOT_FOUND, 'Route not found', HTTP_STATUS.NOT_FOUND)
   })

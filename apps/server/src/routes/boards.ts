@@ -4,6 +4,7 @@ import {
   artInSchema,
   boardEditSchema,
   boardInSchema,
+  edgeEditSchema,
   edgeInSchema,
   groupInSchema,
   mergeInSchema,
@@ -14,7 +15,7 @@ import {
 import { editBoard, getBoard, layoutBoard } from '@/domains/boards/application/boards'
 import { autoGroup, groupNodes } from '@/domains/boards/application/groups'
 import { mergeNodes } from '@/domains/boards/application/merge'
-import { addEdge, dropEdge, dropNode, moveNode } from '@/domains/boards/application/moves'
+import { addEdge, dropEdge, dropNode, editEdge, moveNode } from '@/domains/boards/application/moves'
 import { editNode } from '@/domains/boards/application/nodes'
 import { addExcerpt, boardIdOf, boardsFor, openBoard } from '@/flows/boards'
 import { nodeToCard } from '@/flows/make-card'
@@ -117,6 +118,13 @@ boardRoutes.post('/boards/:id/edges', async (ctx) => {
   const input = await readBody(ctx, edgeInSchema)
   const now = Date.now()
   return ctx.json(addEdge(boardIdOf(readId(ctx, ID_PARAM), now), input, now))
+})
+
+boardRoutes.patch('/boards/:id/edges/:edgeId', async (ctx) => {
+  const input = await readBody(ctx, edgeEditSchema)
+  const now = Date.now()
+  const boardId = boardIdOf(readId(ctx, ID_PARAM), now)
+  return ctx.json(studyView(editEdge(boardId, readId(ctx, EDGE_PARAM), input.label, now)))
 })
 
 boardRoutes.delete('/boards/:id/edges/:edgeId', (ctx) => {

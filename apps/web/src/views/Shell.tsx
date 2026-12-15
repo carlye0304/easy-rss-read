@@ -1,14 +1,13 @@
 import type { ReactElement } from 'react'
 import { BrandMark, TypeGlyph } from '@/components/chrome/Glyphs'
-import { KeySheet } from '@/components/chrome/KeySheet'
 import { RoomSwitcher } from '@/components/chrome/RoomSwitcher'
-import { TypePanel } from '@/components/chrome/TypePanel'
-import { UndoPill } from '@/components/chrome/UndoPill'
 import { BoardPanel } from '@/views/board/BoardPanel'
 import { ReaderView } from '@/views/reader/ReaderView'
 import { ReviewView } from '@/views/review/ReviewView'
 import { ShelfView } from '@/views/shelf/ShelfView'
+import { ShellPopovers } from '@/views/ShellPopovers'
 import { StudioView } from '@/views/studio/StudioView'
+import { ShelfLearnStrip, TutorBriefStage, TutorIslandHost } from '@/views/tutor/TutorPane'
 import { shellAct, useShell } from '@/views/useShell'
 import type { ShellModel } from '@/views/useShell'
 
@@ -62,7 +61,7 @@ function RoomStage({ model }: { readonly model: ShellModel }): ReactElement {
             <TypeGlyph />
           </button>
         </header>
-        <ShelfView />
+        <ShelfView learnStrip={<ShelfLearnStrip />} />
       </main>
     )
   }
@@ -72,48 +71,9 @@ function RoomStage({ model }: { readonly model: ShellModel }): ReactElement {
         isMobile={model.isMobile}
         renderReader={(onLocate) => <ReaderView onLocateNode={onLocate} />}
         boardPane={<BoardPanel compact={model.isMobile} />}
+        briefPane={<TutorBriefStage />}
+        islandPane={<TutorIslandHost />}
       />
     </main>
-  )
-}
-
-function ShellPopovers({ model }: { readonly model: ShellModel }): ReactElement {
-  const { app, feeds } = model
-  return (
-    <>
-      {shellAct.isTypeOpen(app.panel) ? (
-        <>
-          <div className="pop-backdrop" onClick={shellAct.closePanel} />
-          <TypePanel
-            fontSize={app.prefs.fontSize}
-            font={app.prefs.font}
-            theme={app.prefs.theme}
-            config={feeds.config}
-            saving={feeds.saving}
-            configErr={feeds.configErr}
-            onSize={(fontSize) => {
-              shellAct.setPrefs({ fontSize })
-            }}
-            onFont={(font) => {
-              shellAct.setPrefs({ font })
-            }}
-            onTheme={(theme) => {
-              shellAct.setPrefs({ theme })
-            }}
-            onConfig={(input) => {
-              void shellAct.submitConfig(input)
-            }}
-          />
-        </>
-      ) : null}
-      {model.keysOpen ? (
-        <KeySheet
-          onClose={() => {
-            model.setKeysOpen(false)
-          }}
-        />
-      ) : null}
-      {app.undo ? <UndoPill label="Undo" onUndo={shellAct.runUndo} /> : null}
-    </>
   )
 }

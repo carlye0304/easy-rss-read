@@ -4,7 +4,8 @@ import { activeAuth } from '@/domains/feeds/application/rss-config'
 import { fallbackFeed, feedColor, readMinutes } from '@/domains/feeds/domain/article'
 import { feedArticleRows, getArticleRow, listArticleRows, readArticleRows } from '@/domains/feeds/infrastructure/article-store'
 import type { ArticleBase, StoredArticle } from '@/domains/feeds/infrastructure/article-store'
-import { patchArticleRow } from '@/domains/feeds/infrastructure/article-write'
+import { patchArticleRow, upsertArticles } from '@/domains/feeds/infrastructure/article-write'
+import type { ArticleDraft } from '@/domains/feeds/infrastructure/article-write'
 import { readSaved } from '@/domains/feeds/infrastructure/config-store'
 import { listFeedRows, readCounts } from '@/domains/feeds/infrastructure/feed-store'
 import { MARK_FIELD, markBasic } from '@/gateway/freshrss'
@@ -65,6 +66,11 @@ export function articleCards(ids: string[]): Article[] {
 // 某订阅源的全部文章 id（按卡组复习时用）
 export function feedArticleIds(feedId: string): string[] {
   return feedArticleRows(feedId)
+}
+
+export function saveWebArt(draft: ArticleDraft, now: number): Article {
+  upsertArticles([draft], now)
+  return toArticle(_mustRow(draft.id))
 }
 
 export function patchArticle(id: string, patch: ArtPatch, now: number): Article {

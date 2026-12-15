@@ -148,7 +148,7 @@ function OutlineRow(props: OutlineRowProps): ReactElement {
       aria-level={row.depth + 1}
       aria-selected={state.chosen}
       aria-expanded={row.hidden > 0 ? !node.collapsed : undefined}
-      aria-label={info.title}
+      aria-label={info.title || info.copy}
       className={buildNodeClass(state, { line: true })}
       style={_buildRowStyle(pos)}
       onClick={onClick}
@@ -162,7 +162,7 @@ function OutlineRow(props: OutlineRowProps): ReactElement {
       <RowDisclosure row={row} onFold={actions.onFold} />
       <RowLead isFrame={node.isFrame} tag={tagVar(node.tagColor, node.color)} />
       <RowBody row={row} editing={state.editing} actions={actions} />
-      <MountBadges mounted={state.mounted} chosen={state.chosen} />
+      <MountBadges chosen={state.ticked} />
     </div>
   )
 }
@@ -223,11 +223,13 @@ function RowBody({ row, editing, actions }: RowBodyProps): ReactElement {
       </div>
     )
   }
+  const heading = info.title || info.copy
+  const showSub = Boolean(info.subline) && info.subline !== heading
   return (
     <>
       <div className="board-line-text">
-        <h3 data-content="">{info.title}</h3>
-        {info.subline ? (
+        <h3 data-content="">{heading}</h3>
+        {showSub ? (
           <small className="board-ell" data-content="">
             {info.subline}
           </small>

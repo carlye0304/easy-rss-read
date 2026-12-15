@@ -10,6 +10,7 @@ import {
   dropParent,
   findEdge,
   insertEdge,
+  patchEdgeLbl,
   readEdges,
 } from '@/domains/boards/infrastructure/edge-rows'
 import { deleteNode, readNodes } from '@/domains/boards/infrastructure/node-rows'
@@ -82,18 +83,26 @@ export function addEdge(boardId: string, input: EdgeIn, now: number): MapEdge {
     if (from.id === to.id) {
       fail(ERR_CODE.BAD_INPUT, 'Edge must join two nodes')
     }
-    const draft = { boardId, from: from.id, to: to.id, kind: input.kind ?? EDGE_KIND.CHILD }
-    const same = findEdge(draft)
-    if (same) {
-      return same
+    const draft = {
+      boardId,
+      from: from.id,
+      to: to.id,
+      kind: input.kind ?? EDGE_KIND.CHILD,
+      label: input.label?.trim() ?? '',
     }
-    const linked = draft.kind === EDGE_KIND.CHILD ? placeNode(boardId, to.id, { parentId: from.id }, now) : null
-    const edge: MapEdge = linked ?? { ...draft, id: randomUUID() }
-    if (!linked) {
-      insertEdge(edge, now)
+    return _upsertEdge(boardId, draft, now)
+  })
+}
+
+export function editEdge(boardId: string, edgeId: string, label: string, now: number): BoardView {
+  return withTx((): BoardView => {
+    mustBoard(boardId)
+    const ok = patchEdgeLbl(boardId, edgeId, label.trim())
+    if (!ok) {
+      fail(ERR_CODE.NOT_FOUND, 'Edge not found', HTTP_STATUS.NOT_FOUND)
     }
     touchBoard(boardId, now)
-    return edge
+    return readView(boardId)
   })
 }
 
@@ -109,6 +118,28 @@ export function dropEdge(boardId: string, edgeId: string, now: number): BoardVie
     touchBoard(boardId, now)
     return readView(boardId)
   })
+}
+
+function _upsertEdge(
+  boardId: string,
+  draft: Omit<MapEdge, 'id'>,
+  now: number,
+): MapEdge {
+  const same = findEdge(draft)
+  if (same) {
+    if (draft.label && draft.label !== same.label) {
+      patchEdgeLbl(boardId, same.id, draft.label)
+      return { ...same, label: draft.label }
+    }
+    return same
+  }
+  const linked = draft.kind === EDGE_KIND.CHILD ? placeNode(boardId, draft.to, { parentId: draft.from }, now) : null
+  const edge: MapEdge = linked ?? { ...draft, id: randomUUID() }
+  if (!linked) {
+    insertEdge(edge, now)
+  }
+  touchBoard(boardId, now)
+  return edge
 }
 
 function _checkParent(nodes: MapNode[], nodeId: string, parentId: string): void {
@@ -140,7 +171,7 @@ function _syncEdge(boardId: string, nodeId: string, parentId: string | null, now
   if (!draft) {
     return null
   }
-  const edge: MapEdge = same ?? { ...draft, id: randomUUID() }
+  const edge: MapEdge = same ?? { ...draft, id: randomUUID(), label: '' }
   insertEdge(edge, now)
   return edge
 }

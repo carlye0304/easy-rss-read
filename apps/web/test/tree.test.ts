@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NODE_KIND } from '@easy-rss/shared'
+import { NODE_KIND, NODE_SHAPE } from '@easy-rss/shared'
 import type { MapNode } from '@easy-rss/shared'
 import { TAG_TONE, cardView, nodeOrigins, resolveTone, tagVar } from '@/domain/board'
 import {
@@ -56,6 +56,10 @@ function makeNode(
     title: 'The Shape of a Thought',
     x: 0,
     y: 0,
+    w: null,
+    h: null,
+    shape: NODE_SHAPE.CARD,
+    free: false,
     cardId: null,
     inbox: false,
     parentId,

@@ -135,6 +135,10 @@ CREATE TABLE IF NOT EXISTS map_nodes (
   title TEXT NOT NULL DEFAULT '',
   x REAL NOT NULL DEFAULT 0,
   y REAL NOT NULL DEFAULT 0,
+  w REAL,
+  h REAL,
+  shape TEXT NOT NULL DEFAULT 'card',
+  free INTEGER NOT NULL DEFAULT 0,
   card_id TEXT,
   inbox INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
@@ -156,9 +160,21 @@ CREATE TABLE IF NOT EXISTS map_edges (
   from_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
   to_id TEXT NOT NULL REFERENCES map_nodes(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_edges_board ON map_edges(board_id);
+CREATE TABLE IF NOT EXISTS ink_strokes (
+  id TEXT PRIMARY KEY,
+  scope_kind TEXT NOT NULL,
+  scope_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  color TEXT NOT NULL,
+  width REAL NOT NULL,
+  points_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ink_scope ON ink_strokes(scope_kind, scope_id, created_at);
 CREATE TABLE IF NOT EXISTS board_articles (
   board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   article_id TEXT NOT NULL,
@@ -174,6 +190,72 @@ CREATE TABLE IF NOT EXISTS user_prefs (
   updated_at INTEGER NOT NULL
 );`
 
+const TUTOR_SQL = `
+CREATE TABLE IF NOT EXISTS topic_memory (
+  board_id TEXT PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+  topic TEXT NOT NULL DEFAULT '',
+  goal TEXT NOT NULL DEFAULT '',
+  level TEXT NOT NULL DEFAULT '',
+  phase TEXT NOT NULL DEFAULT 'clarify',
+  known_json TEXT NOT NULL DEFAULT '[]',
+  gaps_json TEXT NOT NULL DEFAULT '[]',
+  prefs_json TEXT NOT NULL DEFAULT '[]',
+  prereqs_json TEXT NOT NULL DEFAULT '[]',
+  summary TEXT NOT NULL DEFAULT '',
+  compacted INTEGER NOT NULL DEFAULT 0,
+  next_hint TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS study_steps (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  article_id TEXT NOT NULL,
+  step_order INTEGER NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL DEFAULT 'core',
+  source TEXT NOT NULL DEFAULT 'rss',
+  reason TEXT NOT NULL DEFAULT '',
+  focus_json TEXT NOT NULL DEFAULT '[]',
+  done INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(board_id, article_id)
+);
+CREATE INDEX IF NOT EXISTS idx_steps_board ON study_steps(board_id, step_order);
+CREATE TABLE IF NOT EXISTS tutor_turns (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  branch_id TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL,
+  text TEXT NOT NULL,
+  chips_json TEXT NOT NULL DEFAULT '[]',
+  compacted INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_turns_board ON tutor_turns(board_id, created_at);
+CREATE TABLE IF NOT EXISTS tutor_branches (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  why TEXT NOT NULL DEFAULT '',
+  anchor_id TEXT,
+  frame_id TEXT,
+  target_id TEXT,
+  summary TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_branch_board ON tutor_branches(board_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS user_memory (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  level TEXT NOT NULL DEFAULT '',
+  known_json TEXT NOT NULL DEFAULT '[]',
+  prefs_json TEXT NOT NULL DEFAULT '[]',
+  topics_json TEXT NOT NULL DEFAULT '[]',
+  summary TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);`
+
 export const SCHEMA_SQL = [
   RSS_CONFIG_SQL,
   FEEDS_SQL,
@@ -183,4 +265,5 @@ export const SCHEMA_SQL = [
   CARDS_SQL,
   BOARDS_SQL,
   PREFS_SQL,
+  TUTOR_SQL,
 ].join('\n')
