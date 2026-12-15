@@ -26,14 +26,15 @@
 }
 
 .article-col {
+  position: relative;
   font: 400 var(--size)/var(--leading) var(--face);
   font-kerning: normal;
   font-variant-numeric: oldstyle-nums;
   font-optical-sizing: auto;
   hyphens: auto;
   margin: 0 auto;
-  max-width: min(var(--measure), calc(100% - 108px));
-  padding: 52px 0 40vh;
+  max-width: min(var(--measure), calc(100% - 72px));
+  padding: 44px 0 40vh;
   overflow-wrap: break-word;
   user-select: text;
   -webkit-user-select: text;
@@ -63,9 +64,9 @@
 }
 
 .art-title {
-  margin: 0 0 14px;
-  font: 600 36px/1.16 var(--face);
-  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+  font: 600 clamp(22px, 1.32em, 27px)/1.25 var(--face);
+  letter-spacing: -0.015em;
   text-wrap: balance;
   color: var(--ink-1);
 }
@@ -99,8 +100,8 @@
 }
 
 .subhead {
-  margin: 1.8em 0 .5em;
-  font: 600 1.32em/1.28 var(--face);
+  margin: 1.55em 0 .45em;
+  font: 600 1.12em/1.32 var(--face);
   letter-spacing: -0.01em;
 }
 
@@ -459,13 +460,58 @@
 
 @container reader (max-width: 670px) {
   .art-title {
-    font-size: 28px;
-    line-height: 1.22;
+    font-size: 22px;
+    line-height: 1.25;
   }
 
   .article-col {
-    max-width: calc(100% - 72px);
+    max-width: calc(100% - 52px);
   }
+}
+
+.width-rail {
+  position: absolute;
+  top: 44px;
+  bottom: 120px;
+  width: 18px;
+  cursor: ew-resize;
+  z-index: 4;
+  touch-action: none;
+  display: flex;
+  justify-content: center;
+}
+
+.width-rail.is-left { left: -24px; }
+.width-rail.is-right { right: -24px; }
+
+.width-rail::before {
+  content: "";
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color var(--t1);
+}
+
+.width-rail:hover::before,
+.width-rail[data-drag]::before {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.width-readout {
+  position: fixed;
+  top: calc(var(--bar) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-pop);
+  padding: 4px 10px;
+  border-radius: var(--round);
+  border: var(--line);
+  background: var(--surface);
+  color: var(--accent);
+  font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  box-shadow: var(--raised);
+  pointer-events: none;
 }
 
 @media (max-width: 767px) {

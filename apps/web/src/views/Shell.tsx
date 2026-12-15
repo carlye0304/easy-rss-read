@@ -23,6 +23,7 @@ export function Shell(): ReactElement {
       className="shell"
       data-native={String(model.isNative)}
       data-room={room}
+      data-focus-mode={app.focusMode || undefined}
       data-lookup={Boolean(reader.look) || undefined}
     >
       {feeds.syncing ? <div className="sync-bar" aria-hidden="true" /> : null}
@@ -30,6 +31,7 @@ export function Shell(): ReactElement {
         room={room}
         dueCount={dueCount}
         bump={reader.cardBump}
+        hidden={app.focusMode}
         onRoom={model.onSelectRoom}
       />
       <RoomStage model={model} />

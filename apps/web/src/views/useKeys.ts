@@ -3,25 +3,9 @@ import { PREFS_BASE, READ_SCOPE } from '@easy-rss/shared'
 import type { Para } from '@easy-rss/shared'
 import { ROOM } from '@/domain/route'
 import type { Room } from '@/domain/route'
-import {
-  PANEL,
-  appStore,
-  closePanel,
-  setPrefs,
-  setRoom,
-  toggleMap,
-} from '@/store/app-store'
+import { PANEL, appStore, closePanel, exitFocus, setPrefs, setRoom, toggleFocus, toggleMap } from '@/store/app-store'
 import { runSync, setScope, stepArticle, stepFeed } from '@/store/feed-store'
-import {
-  activeParas,
-  readerStore,
-  setFocusSid,
-  toggleArtRead,
-  toggleArtStar,
-  toggleBilingual,
-  toggleClean,
-  toggleSentPin,
-} from '@/store/reader-store'
+import { activeParas, readerStore, setFocusSid, toggleArtRead, toggleArtStar, toggleBilingual, toggleClean, toggleSentPin } from '@/store/reader-store'
 import { closeLook, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
 import { PILL_MODE, isPillOpen, setPillMode, toggleIsland, tutorStore } from '@/store/tutor-store'
 import { speak } from '@/util/speech'
@@ -72,6 +56,7 @@ const READ_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
   s: () => { _runTarget((t) => { void toggleCardAt(t.sid, t.word) }) },
   m: () => { _runTarget((t) => { void toggleExcerptAt(t.pid, t.sid) }) },
   p: () => { _runTarget((t) => { speak(t.word ?? t.text) }) },
+  f: () => { toggleFocus() },
   '\\': () => { toggleMap() },
 })
 
@@ -157,6 +142,10 @@ function _handleEsc(keysOpen: boolean, setKeysOpen: (open: boolean) => void): bo
   }
   if (readerStore.get().look) {
     closeLook()
+    return true
+  }
+  if (appStore.get().focusMode) {
+    exitFocus()
     return true
   }
   return false

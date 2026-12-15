@@ -9,6 +9,7 @@ export interface RoomSwitcherProps {
   readonly dueCount: number
   // 每次制卡 +1 递增，用作角标弹跳的 key
   readonly bump: number
+  readonly hidden?: boolean
   readonly onRoom: (room: Room) => void
 }
 
@@ -29,9 +30,9 @@ const SLOTS: readonly RoomSlot[] = Object.freeze([
 ])
 
 // 房间胶囊：唯一的黑墨滑块按槽位滑动，复习槽带到期角标；进入复习后整体收起
-export function RoomSwitcher({ room, dueCount, bump, onRoom }: RoomSwitcherProps): ReactElement {
+export function RoomSwitcher({ room, dueCount, bump, hidden, onRoom }: RoomSwitcherProps): ReactElement {
   const index = Math.max(0, SLOTS.findIndex((slot) => slot.room === room))
-  const away = room === ROOM.REVIEW || room === ROOM.SETTINGS
+  const away = room === ROOM.REVIEW || room === ROOM.SETTINGS || Boolean(hidden)
   const badge = formatBadge(dueCount)
   return (
     <nav

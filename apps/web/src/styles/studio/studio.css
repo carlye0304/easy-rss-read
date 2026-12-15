@@ -11,6 +11,35 @@
   border-bottom: var(--line);
 }
 
+.shell[data-focus-mode] .studio-top {
+  display: none;
+}
+
+.focus-exit {
+  position: fixed;
+  top: calc(14px + var(--safe-t));
+  right: 16px;
+  z-index: var(--z-tools);
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  border: var(--line);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink-2);
+  opacity: .34;
+  transition: opacity var(--t1), color var(--t1), background-color var(--t1);
+}
+
+.focus-exit:hover,
+.focus-exit:focus-visible {
+  opacity: 1;
+  color: var(--ink-1);
+  background: var(--surface);
+}
+
 .studio-brand {
   display: flex;
   align-items: center;
@@ -34,8 +63,8 @@
   min-height: 36px;
   border-radius: 8px;
   color: var(--ink-1);
-  font: 600 19px/1.2 var(--serif);
-  letter-spacing: -.02em;
+  font: 600 16px/1.2 var(--serif);
+  letter-spacing: -.015em;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;

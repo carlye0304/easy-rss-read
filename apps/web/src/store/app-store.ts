@@ -47,6 +47,7 @@ export interface AppSnap {
   readonly undo: UndoItem | null
   readonly side: SideMode
   readonly mapSide: MapSide
+  readonly focusMode: boolean
 }
 
 const BASE_PREFS: UserPrefs = Object.freeze({
@@ -76,6 +77,7 @@ export const appStore = createStore<AppSnap>({
   undo: null,
   side: SIDE_MODE.NONE,
   mapSide: readMapSide(),
+  focusMode: false,
 })
 
 const lastRoutes = new Map<Room, Route>()
@@ -94,7 +96,8 @@ export function initRoute(): () => void {
 
 export function go(next: Route, replace = false): void {
   lastRoutes.set(next.room, next)
-  appStore.set({ route: next, panel: PANEL.NONE })
+  const keepFocus = next.room === ROOM.STUDIO && appStore.get().focusMode
+  appStore.set({ route: next, panel: PANEL.NONE, focusMode: keepFocus })
   pushPath(formatRoute(next), replace)
 }
 
@@ -148,6 +151,16 @@ export function flipMapSide(): void {
   const next = appStore.get().mapSide === MAP_SIDE.LEFT ? MAP_SIDE.RIGHT : MAP_SIDE.LEFT
   writeMapSide(next)
   appStore.set({ mapSide: next })
+}
+
+export function toggleFocus(): void {
+  appStore.set({ focusMode: !appStore.get().focusMode, panel: PANEL.NONE })
+}
+
+export function exitFocus(): void {
+  if (appStore.get().focusMode) {
+    appStore.set({ focusMode: false })
+  }
 }
 
 export function openStudio(

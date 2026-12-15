@@ -7,8 +7,8 @@ const HINT_MAX = 40
 const HINTS_MAX = 50
 const FONT_MIN = 14
 const FONT_MAX = 32
-const WIDTH_MIN = 560
-const WIDTH_MAX = 1040
+const WIDTH_MIN = 520
+const WIDTH_MAX = 1160
 const CODE_MAX = 64
 const MSG_MAX = 500
 

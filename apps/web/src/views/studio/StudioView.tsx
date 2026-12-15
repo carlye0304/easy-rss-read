@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { CSSProperties, PointerEvent, ReactElement, ReactNode, RefObject } from 'react'
+import { Minimize2 } from 'lucide-react'
 import { ArtPicker } from '@/components/studio/ArtPicker'
 import { SplitGutter } from '@/components/studio/SplitGutter'
 import { StudioHeader } from '@/components/studio/StudioHeader'
@@ -43,6 +44,17 @@ export function StudioView({
   return (
     <section className="studio room-enter" aria-label="Study studio">
       <StudioTop model={model} />
+      {model.app.focusMode ? (
+        <button
+          type="button"
+          className="focus-exit"
+          aria-label="Exit immersive focus"
+          title="Esc / F"
+          onClick={studioAct.exitFocus}
+        >
+          <Minimize2 size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      ) : null}
       {model.pickerOpen ? (
         <ArtPicker
           articles={model.feeds.articles}
@@ -86,6 +98,7 @@ function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {
       transErr={reader.transErr}
       starred={reader.detail?.starred ?? false}
       typeOpen={studioAct.isTypeOpen(app.panel)}
+      focusMode={app.focusMode}
       onShelf={studioAct.openShelf}
       onSwitchBoard={model.onSwitchBoard}
       onNewBoard={model.onNewBoard}
@@ -99,6 +112,7 @@ function StudioTop({ model }: { readonly model: StudioModel }): ReactElement {
       onStar={studioAct.toggleStar}
       onType={studioAct.toggleType}
       onSettings={studioAct.openSettings}
+      onToggleFocus={studioAct.toggleFocus}
     />
   )
 }

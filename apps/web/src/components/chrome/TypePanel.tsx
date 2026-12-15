@@ -19,12 +19,8 @@ export interface TypePanelProps {
 }
 
 const SIZE_STEP = 1
+const WIDTH_STEP = 20
 const STYLE_ICON = 15
-const WIDTH_PRESETS: readonly { readonly px: number; readonly cls: string; readonly label: string }[] = Object.freeze([
-  { px: 600, cls: 'w-sm', label: 'Narrow width' },
-  { px: 680, cls: 'w-md', label: 'Standard width' },
-  { px: 860, cls: 'w-lg', label: 'Wide width' },
-])
 
 // Aa 快速阅读外观面板：仅保留字号、宽窄、字体、主题与画布风格；其余合并进独立设置页
 export function TypePanel(props: TypePanelProps): ReactElement {
@@ -76,26 +72,19 @@ function WidthRow({
   readonly width: number
   readonly onWidth: (next: number) => void
 }): ReactElement {
-  const nearest = _nearestWidth(width)
   return (
-    <div className="type-row">
-      {WIDTH_PRESETS.map((item) => (
-        <button
-          key={item.px}
-          type="button"
-          aria-label={item.label}
-          title={item.label}
-          aria-pressed={nearest === item.px}
-          className="face-btn width-btn"
-          onClick={() => { onWidth(item.px) }}
-        >
-          <span className={`width-bars ${item.cls}`} aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-        </button>
-      ))}
+    <div className="type-row type-width-row">
+      <input
+        type="range"
+        className="set-range"
+        aria-label="Reader width"
+        min={PREFS_BASE.WIDTH_MIN}
+        max={PREFS_BASE.WIDTH_MAX}
+        step={WIDTH_STEP}
+        value={width}
+        onChange={(ev) => { onWidth(Number(ev.target.value)) }}
+      />
+      <span className="size-val" aria-live="polite">{`${String(width)}`}</span>
     </div>
   )
 }
@@ -198,17 +187,4 @@ function CanvasRow({
       </button>
     </div>
   )
-}
-
-function _nearestWidth(width: number): number {
-  let best = WIDTH_PRESETS[0]!.px
-  let diff = Math.abs(width - best)
-  for (const item of WIDTH_PRESETS) {
-    const cur = Math.abs(width - item.px)
-    if (cur < diff) {
-      best = item.px
-      diff = cur
-    }
-  }
-  return best
 }

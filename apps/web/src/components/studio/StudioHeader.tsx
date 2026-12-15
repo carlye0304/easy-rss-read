@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
-import { Check, ChevronDown, Files, Languages, Orbit, PanelLeft, PanelRight, Plus, Settings, Sparkles, Star } from 'lucide-react'
+import { Check, ChevronDown, Files, Languages, Maximize2, Orbit, PanelLeft, PanelRight, Plus, Settings, Sparkles, Star } from 'lucide-react'
 import type { Board, BoardArt } from '@easy-rss/shared'
 import { TypeGlyph } from '@/components/chrome/Glyphs'
 import { IconBtn } from '@/components/chrome/IconBtn'
@@ -23,6 +23,7 @@ export interface StudioHeaderProps {
   readonly transErr: boolean
   readonly starred: boolean
   readonly typeOpen: boolean
+  readonly focusMode: boolean
   readonly onShelf: () => void
   readonly onSwitchBoard: (boardId: string) => void
   readonly onNewBoard: () => void
@@ -36,6 +37,7 @@ export interface StudioHeaderProps {
   readonly onStar: () => void
   readonly onType: () => void
   readonly onSettings: () => void
+  readonly onToggleFocus: () => void
 }
 
 const STROKE = 1.75
@@ -189,6 +191,9 @@ function StudioTools(props: StudioHeaderProps): ReactElement {
       </IconBtn>
       <IconBtn label="Settings" onPress={props.onSettings}>
         <Settings size={17} strokeWidth={STROKE} />
+      </IconBtn>
+      <IconBtn label="Immersive focus" keycap="F" pressed={props.focusMode} onPress={props.onToggleFocus}>
+        <Maximize2 size={16} strokeWidth={STROKE} />
       </IconBtn>
       <IconBtn label="Mind map" keycap="\" pressed={props.mapOpen} onPress={props.onToggleMap}>
         {props.mapSide === MAP_SIDE.LEFT ? (

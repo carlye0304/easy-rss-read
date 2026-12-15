@@ -2,7 +2,9 @@ import { useMemo } from 'react'
 import type { ReactElement } from 'react'
 import type { ArtDetail } from '@easy-rss/shared'
 import { ArticleHead } from '@/components/reader/ArticleHead'
+import { WidthRail } from '@/components/reader/WidthRail'
 import { ArticleGuideEnd, ArticleGuideTop } from '@/components/tutor/ArticleGuide'
+import { setPrefs, useApp } from '@/store/app-store'
 import { fetchNextStep, openFocus, relayNextStep, useTutor } from '@/store/tutor-store'
 
 export function useArtFocus(articleId: string): ReadonlyMap<string, string> {
@@ -12,10 +14,15 @@ export function useArtFocus(articleId: string): ReadonlyMap<string, string> {
 }
 
 export function ReaderGuideTop({ detail }: { readonly detail: ArtDetail }): ReactElement {
+  const app = useApp()
   const tutor = useTutor()
   const step = tutor.view?.steps.find((item) => item.articleId === detail.id) ?? null
   return (
     <>
+      <WidthRail
+        width={app.prefs.readerWidth}
+        onCommit={(readerWidth) => { setPrefs({ readerWidth }) }}
+      />
       <ArticleHead detail={detail} now={Date.now()} />
       {step ? (
         <ArticleGuideTop
