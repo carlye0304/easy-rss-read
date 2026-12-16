@@ -94,13 +94,7 @@ export const IDLE_DRAG: DragSnap = Object.freeze({
   panning: false,
 })
 
-export function makeSession(
-  kind: ModeKind,
-  pointerId: number,
-  start: Point,
-  nodeId: string,
-  panOrigin: Viewport,
-): Session {
+export function makeSession(kind: ModeKind, pointerId: number, start: Point, nodeId: string, panOrigin: Viewport): Session {
   return {
     kind,
     pointerId,
@@ -127,6 +121,7 @@ export function startNodeMode(
   onSnap: (fn: (prev: DragSnap) => DragSnap) => void,
 ): void {
   sess.active = true
+  sess.hostRect = cur.canvasRef.current?.getBoundingClientRect() ?? null
   const world = cur.worldRef.current
   const el = findDomNode(world, sess.nodeId)
   const node = cur.nodes.find((item) => item.id === sess.nodeId)
@@ -192,13 +187,7 @@ function _commitTree(sess: Session, cur: DragIn): void {
   }
 }
 
-function _tryActivate(
-  sess: Session,
-  pt: Point,
-  delta: Point,
-  cur: DragIn,
-  onSnap: (fn: (prev: DragSnap) => DragSnap) => void,
-): boolean {
+function _tryActivate(sess: Session, pt: Point, delta: Point, cur: DragIn, onSnap: (fn: (prev: DragSnap) => DragSnap) => void): boolean {
   if (Math.hypot(delta.x, delta.y) < MIN_MOVE_PX) {
     return false
   }
@@ -249,7 +238,8 @@ function _stepNode(
   const node = cur.nodes.find((item) => item.id === sess.nodeId)
   const outline = cur.view === SHEET_VIEW.OUTLINE
   const ghost = node && sess.anchor ? hit.placeGhost(node, pt, sess.anchor, outline) : null
-  const canvasRect = cur.canvasRef.current?.getBoundingClientRect() ?? null
+  const canvasRect = sess.hostRect ?? cur.canvasRef.current?.getBoundingClientRect() ?? null
+  sess.hostRect = canvasRect
   const found = hit.evalDropHit(cur.nodes, sess.nodeId, pt, canvasRect, sess.targets)
   sess.hit = found
   const nestId = found?.zone === DROP_ZONE.INSIDE ? found.targetId : null
@@ -287,10 +277,11 @@ function _stepMarquee(sess: Session, pt: Point, cur: DragIn): void {
 
 function _stepPinch(sess: Session, touches: ReadonlyMap<number, Point>, cur: DragIn): void {
   const [first, second] = [...touches.values()]
-  const rect = cur.canvasRef.current?.getBoundingClientRect()
+  const rect = sess.hostRect ?? cur.canvasRef.current?.getBoundingClientRect() ?? null
   if (!first || !second || !rect || sess.pinchDist <= 0) {
     return
   }
+  sess.hostRect = rect
   const dist = Math.hypot(first.x - second.x, first.y - second.y)
   const midX = (first.x + second.x) * HALF - rect.left
   const midY = (first.y + second.y) * HALF - rect.top

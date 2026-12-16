@@ -1,5 +1,6 @@
 import { INK_TOOL } from '@easy-rss/shared'
 import type { InkTool, StrokePt } from '@easy-rss/shared'
+import type { EraserRing } from '@/components/board/live/boardFx'
 import { markerPath, strokeOutline } from '@/domain/ink'
 
 export interface PaintCtx {
@@ -13,9 +14,18 @@ export interface SegStyle {
   readonly width: number
 }
 
+export interface HoverCache {
+  clearRaf: number
+  hovRaf: number
+  hovRect: DOMRect | null
+  hovAt: number
+  hovRing: EraserRing | null
+}
+
 const MIN_PEN_W = 1
 const PT_P = 2
 const HALF = 0.5
+const RECT_TTL = 240
 const TWO_PI = Math.PI * 2
 const FLAG_ON = '1'
 const CAP_ROUND = 'round'
@@ -25,6 +35,50 @@ const ATTR_MARKER = 'marker'
 
 const penCache = new WeakMap<readonly StrokePt[], string>()
 const markCache = new WeakMap<readonly StrokePt[], string>()
+
+export function makeHoverCache(): HoverCache {
+  return {
+    clearRaf: 0,
+    hovRaf: 0,
+    hovRect: null,
+    hovAt: 0,
+    hovRing: null,
+  }
+}
+
+export function stopHoverRafs(cache: HoverCache): void {
+  if (cache.clearRaf) {
+    cancelAnimationFrame(cache.clearRaf)
+    cache.clearRaf = 0
+  }
+  if (cache.hovRaf) {
+    cancelAnimationFrame(cache.hovRaf)
+    cache.hovRaf = 0
+  }
+}
+
+export function queueHoverRing(
+  ev: PointerEvent,
+  host: HTMLElement,
+  cache: HoverCache,
+  radius: number,
+  onRing: (ring: EraserRing | null) => void,
+): void {
+  if (!cache.hovRect || ev.timeStamp - cache.hovAt > RECT_TTL) {
+    cache.hovRect = host.getBoundingClientRect()
+    cache.hovAt = ev.timeStamp
+  }
+  const rect = cache.hovRect
+  const inX = ev.clientX >= rect.left && ev.clientX <= rect.right
+  const inY = ev.clientY >= rect.top && ev.clientY <= rect.bottom
+  cache.hovRing = inX && inY ? { x: ev.clientX - rect.left, y: ev.clientY - rect.top, r: radius } : null
+  if (cache.hovRaf === 0) {
+    cache.hovRaf = requestAnimationFrame(() => {
+      cache.hovRaf = 0
+      onRing(cache.hovRing)
+    })
+  }
+}
 
 export function cachedOutline(points: readonly StrokePt[], width: number): string {
   const hit = penCache.get(points)
@@ -84,9 +138,10 @@ export function paintSeg(
   cur: StrokePt,
   style: SegStyle,
 ): void {
+  const avgP = prev ? (prev[PT_P] + cur[PT_P]) * HALF : cur[PT_P]
   const width = style.tool === INK_TOOL.MARKER
     ? style.width
-    : Math.max(MIN_PEN_W, style.width * cur[PT_P])
+    : Math.max(MIN_PEN_W, style.width * avgP)
   ctx.strokeStyle = style.color
   ctx.fillStyle = style.color
   if (!prev) {
@@ -112,4 +167,23 @@ export function clearCanvas(canvas: HTMLCanvasElement | null): void {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
   delete canvas.dataset[ATTR_MARKER]
+}
+
+// 双帧延迟清空实时画布，等待底图画好新笔迹后再清掉预览，消除抬笔空白闪烁
+export function deferClearInk(
+  canvas: HTMLCanvasElement | null,
+  cache: HoverCache,
+  canClear: () => boolean,
+): void {
+  if (cache.clearRaf) {
+    cancelAnimationFrame(cache.clearRaf)
+  }
+  cache.clearRaf = requestAnimationFrame(() => {
+    cache.clearRaf = requestAnimationFrame(() => {
+      cache.clearRaf = 0
+      if (canClear()) {
+        clearCanvas(canvas)
+      }
+    })
+  })
 }

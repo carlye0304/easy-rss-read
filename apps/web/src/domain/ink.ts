@@ -33,12 +33,16 @@ const MIN_PRESSURE = 0.2
 const MAX_PRESSURE = 1
 const DEF_PRESSURE = 0.55
 const VEL_SCALE = 0.018
+const EMA_KEEP = 0.65
+const EMA_NEW = 0.35
 const HALF = 0.5
 const DOUBLE = 2
 const PT_P = 2
 const MIN_WIDTH = 0.5
+const PREV_TAIL = 2
 const EPS = 0.001
 const DEC_MUL = 10
+const PRES_MUL = 100
 const HIT_PAD = 6
 const SPACE = ' '
 const CLOSE_Z = 'Z'
@@ -49,12 +53,13 @@ export interface RawTap {
   readonly t: number
 }
 
-// 真实压感（Apple Pencil / 数位板）直接读取 pressure；鼠标按移动速度模拟自然笔锋粗细
+// 真实压感（Apple Pencil / 数位板）直接读取 pressure；鼠标按屏幕像素速度 + EMA 平滑模拟自然笔锋
 export function samplePressure(
   pointerType: string,
   pressure: number,
   prev: RawTap | null,
   cur: RawTap,
+  prevP = DEF_PRESSURE,
 ): number {
   if (pointerType === PEN_TYPE && pressure > 0) {
     return _clamp(pressure, MIN_PRESSURE, MAX_PRESSURE)
@@ -64,34 +69,34 @@ export function samplePressure(
   }
   const dt = Math.max(1, cur.t - prev.t)
   const speed = Math.hypot(cur.x - prev.x, cur.y - prev.y) / dt
-  return _clamp(MAX_PRESSURE - speed * VEL_SCALE, MIN_PRESSURE, MAX_PRESSURE)
+  const target = _clamp(MAX_PRESSURE - speed * VEL_SCALE, MIN_PRESSURE, MAX_PRESSURE)
+  return _clamp(prevP * EMA_KEEP + target * EMA_NEW, MIN_PRESSURE, MAX_PRESSURE)
 }
 
-// 把带压感的点列展开为闭合变宽矢量墨迹轮廓（支持平滑拐角与自然收锋）
+// 把带压感的点列展开为首尾带半圆笔帽的闭合变宽矢量轮廓，与实时 round 笔触无缝一致
 export function strokeOutline(points: readonly StrokePt[], baseWidth: number): string {
   const first = points[0]
   if (!first) {
     return ''
   }
   if (points.length === 1) {
-    const r = Math.max(MIN_WIDTH, baseWidth * first[PT_P] * HALF)
-    return _dotSvg(first[0], first[1], r)
+    return _dotSvg(first[0], first[1], Math.max(MIN_WIDTH, baseWidth * first[PT_P] * HALF))
   }
   const left: Point[] = []
   const right: Point[] = []
+  const radii: number[] = []
   for (let idx = 0; idx < points.length; idx += 1) {
     const cur = points[idx]
     if (!cur) {
       continue
     }
-    const prev = points[Math.max(0, idx - 1)] ?? cur
-    const next = points[Math.min(points.length - 1, idx + 1)] ?? cur
     const r = Math.max(MIN_WIDTH, baseWidth * cur[PT_P] * HALF)
-    const vec = _normal(prev, next)
+    const vec = _normal(points[Math.max(0, idx - 1)] ?? cur, points[Math.min(points.length - 1, idx + 1)] ?? cur)
     left.push({ x: cur[0] + vec.x * r, y: cur[1] + vec.y * r })
     right.push({ x: cur[0] - vec.x * r, y: cur[1] - vec.y * r })
+    radii.push(r)
   }
-  return _ribbonSvg(left, right)
+  return _ribbonSvg(left, right, radii)
 }
 
 // 荧光笔走等宽半透明平滑折线，确保压在文字上方依然清晰可读
@@ -123,7 +128,7 @@ export function simplifyPts(points: readonly StrokePt[], minDist: number): Strok
   if (!first) {
     return []
   }
-  const out: StrokePt[] = [[_r(first[0]), _r(first[1]), _r(first[PT_P])]]
+  const out: StrokePt[] = [[_r(first[0]), _r(first[1]), _rp(first[PT_P])]]
   let prev = first
   for (let idx = 1; idx < points.length; idx += 1) {
     const cur = points[idx]
@@ -132,7 +137,7 @@ export function simplifyPts(points: readonly StrokePt[], minDist: number): Strok
     }
     const isLast = idx === points.length - 1
     if (isLast || Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) >= minDist) {
-      out.push([_r(cur[0]), _r(cur[1]), _r(cur[PT_P])])
+      out.push([_r(cur[0]), _r(cur[1]), _rp(cur[PT_P])])
       prev = cur
     }
   }
@@ -170,9 +175,14 @@ function _normal(a: StrokePt, b: StrokePt): Point {
   return { x: -dy / len, y: dx / len }
 }
 
-function _ribbonSvg(left: readonly Point[], right: readonly Point[]): string {
+function _ribbonSvg(
+  left: readonly Point[],
+  right: readonly Point[],
+  radii: readonly number[],
+): string {
   const head = left[0]
-  if (!head) {
+  const tailRight = right[right.length - 1]
+  if (!head || !tailRight) {
     return ''
   }
   const parts = [`M ${_r(head.x)} ${_r(head.y)}`]
@@ -182,14 +192,21 @@ function _ribbonSvg(left: readonly Point[], right: readonly Point[]): string {
       parts.push(`L ${_r(pt.x)} ${_r(pt.y)}`)
     }
   }
-  for (let idx = right.length - 1; idx >= 0; idx -= 1) {
+  parts.push(_arcCmd(radii[radii.length - 1], tailRight))
+  for (let idx = right.length - PREV_TAIL; idx >= 0; idx -= 1) {
     const pt = right[idx]
     if (pt) {
       parts.push(`L ${_r(pt.x)} ${_r(pt.y)}`)
     }
   }
+  parts.push(_arcCmd(radii[0], head))
   parts.push(CLOSE_Z)
   return parts.join(SPACE)
+}
+
+function _arcCmd(radius: number | undefined, to: Point): string {
+  const rr = _r(radius ?? MIN_WIDTH)
+  return `A ${rr} ${rr} 0 0 0 ${_r(to.x)} ${_r(to.y)}`
 }
 
 function _dotSvg(x: number, y: number, r: number): string {
@@ -215,4 +232,8 @@ function _clamp(val: number, min: number, max: number): number {
 
 function _r(val: number): number {
   return Math.round(val * DEC_MUL) / DEC_MUL
+}
+
+function _rp(val: number): number {
+  return Math.round(val * PRES_MUL) / PRES_MUL
 }

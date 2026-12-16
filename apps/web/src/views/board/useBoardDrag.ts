@@ -47,6 +47,7 @@ interface DragBag {
   latest: DragIn
   suppress: boolean
   wheelTimer: ReturnType<typeof setTimeout> | null
+  wheelRect: DOMRect | null
 }
 
 const LONG_PRESS_MS = 330
@@ -58,6 +59,7 @@ const EV_CANCEL = 'pointercancel'
 const WHEEL_IDLE_MS = 110
 const WHEEL_PINCH_K = 0.008
 const WHEEL_STD_K = 0.0015
+const MID_BTN = 1
 const TWO_TOUCHES = 2
 const SUPPRESS_MS = 60
 
@@ -69,6 +71,7 @@ export function useBoardDrag(input: DragIn): DragOut {
     latest: input,
     suppress: false,
     wheelTimer: null,
+    wheelRect: null,
   })
   bagRef.current.latest = input
 
@@ -155,10 +158,15 @@ function _nodeDown(
 
 function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void {
   const cur = bag.latest
-  if (ev.button !== 0 || cur.view !== SHEET_VIEW.MAP || cur.shapeActive) {
+  if (cur.view !== SHEET_VIEW.MAP) {
     return
   }
-  if (ev.target !== ev.currentTarget && ev.target !== cur.worldRef.current) {
+  if (ev.button === MID_BTN) {
+    ev.preventDefault()
+    bag.sess = makeSession(MODE_KIND.PAN, ev.pointerId, { x: ev.clientX, y: ev.clientY }, '', cur.getVp())
+    return
+  }
+  if (!_canStageDown(ev, cur)) {
     return
   }
   const pt: Point = { x: ev.clientX, y: ev.clientY }
@@ -166,6 +174,7 @@ function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void 
   if (bag.touches.size === TWO_TOUCHES) {
     const pinch = makeSession(MODE_KIND.PINCH, ev.pointerId, pt, '', cur.getVp())
     pinch.active = true
+    pinch.hostRect = cur.canvasRef.current?.getBoundingClientRect() ?? null
     pinch.pinchDist = _touchDist(bag.touches)
     bag.sess = pinch
     return
@@ -178,16 +187,24 @@ function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void 
   bag.sess = sess
 }
 
+function _canStageDown(ev: ReactPointerEvent<HTMLDivElement>, cur: DragIn): boolean {
+  if (ev.button !== 0 || cur.shapeActive) {
+    return false
+  }
+  return ev.target === ev.currentTarget || ev.target === cur.worldRef.current
+}
+
 function _handleWheel(ev: WheelEvent<HTMLDivElement>, bag: DragBag): void {
   const cur = bag.latest
   if (cur.view !== SHEET_VIEW.MAP) {
     return
   }
   ev.preventDefault()
-  const rect = cur.canvasRef.current?.getBoundingClientRect()
+  const rect = bag.wheelRect ?? cur.canvasRef.current?.getBoundingClientRect() ?? null
   if (!rect) {
     return
   }
+  bag.wheelRect = rect
   const rate = ev.ctrlKey ? WHEEL_PINCH_K : WHEEL_STD_K
   const origin: Point = { x: ev.clientX - rect.left, y: ev.clientY - rect.top }
   cur.liveVp(zoomAround(cur.getVp(), Math.exp(-ev.deltaY * rate), origin))
@@ -196,6 +213,7 @@ function _handleWheel(ev: WheelEvent<HTMLDivElement>, bag: DragBag): void {
   }
   bag.wheelTimer = setTimeout(() => {
     bag.wheelTimer = null
+    bag.wheelRect = null
     bag.latest.commitVp()
   }, WHEEL_IDLE_MS)
 }
