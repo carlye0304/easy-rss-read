@@ -45,14 +45,14 @@ export function transformBase(el: HTMLCanvasElement | null, baked: Viewport, nex
 export function cacheHotLabels(
   world: HTMLDivElement | null,
   rels: readonly RelLine[],
-  liveId: string,
+  liveIds: ReadonlySet<string>,
 ): Map<string, HotLabel> {
   const out = new Map<string, HotLabel>()
-  if (!world) {
+  if (!world || liveIds.size === 0) {
     return out
   }
   for (const rel of rels) {
-    if (rel.fromId !== liveId && rel.toId !== liveId) {
+    if (!liveIds.has(rel.fromId) && !liveIds.has(rel.toId)) {
       continue
     }
     const el = world.querySelector<HTMLElement>(`[data-rel-id="${rel.id}"]`)

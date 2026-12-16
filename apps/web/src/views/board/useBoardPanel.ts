@@ -70,7 +70,11 @@ export function useBoardPanel(): PanelModel {
   const visualOf = _useVisualFn(data, drag, editingId)
   const onCanvasDown = _useCanvasDown(freeBox, drag)
   const onCrumb = _useCrumb(data.flip.captureFlip)
-  const freeActs = { onShape: freeBox.onSetShape, onLayer: freeBox.onLayer }
+  const freeActs = {
+    onShape: freeBox.onSetShape,
+    onBatchCorner: freeBox.onBatchCorner,
+    onLayer: freeBox.onLayer,
+  }
   return {
     data,
     drag,
@@ -104,6 +108,8 @@ function _onDropRel(edgeId: string): void {
 function _useFreeTools(data: PanelData, scene: BoardScene): PanelFreeOut {
   return usePanelFree({
     spots: data.layout.spots,
+    nodes: data.nodes,
+    selectedIds: data.snap.selectedIds,
     getVp: data.flip.getVp,
     canvasRef: data.canvasRef,
     worldRef: data.worldRef,
@@ -140,10 +146,10 @@ function _useCanvasDown(
 ): (ev: ReactPointerEvent<HTMLDivElement>) => void {
   return useCallback(
     (ev: ReactPointerEvent<HTMLDivElement>): void => {
-      if (freeBox.shapeActive) {
-        freeBox.onDrawDown(ev)
-      } else {
+      if (drag.isSpaceHeld() || !freeBox.shapeActive) {
         drag.onCanvasDown(ev)
+      } else {
+        freeBox.onDrawDown(ev)
       }
     },
     [freeBox, drag],
@@ -156,10 +162,15 @@ function _useCardActs(ctx: CardActCtx): NodeActions {
   ctxRef.current = ctx
   return useMemo(
     (): NodeActions => ({
-      onPick: (id, additive) => ctxRef.current.base.onPick(id, additive),
+      onPick: (id, additive) => {
+        const cur = ctxRef.current
+        if (!cur.drag.isSpaceHeld() && !cur.freeBox.didJustDrag()) {
+          cur.base.onPick(id, additive)
+        }
+      },
       onStartDrag: (id, ev) => {
         const cur = ctxRef.current
-        if (cur.freeBox.shapeActive && !cur.selSet.has(id)) {
+        if (cur.drag.isSpaceHeld() || (cur.freeBox.shapeActive && !cur.selSet.has(id))) {
           return
         }
         if (ev.shiftKey) {
@@ -234,6 +245,7 @@ function _usePanelKeys(data: PanelData, drag: DragOut, acts: PanelKeyActs): (ev:
     selectedIds: data.snap.selectedIds,
     multi: data.snap.multi,
     focusId: data.snap.focusId,
+    view: data.viewMode,
     dragging: drag.dragId !== null || drag.wire !== null || drag.marquee !== null,
     hasPopup: acts.hasPopup,
     captureFlip: data.flip.captureFlip,

@@ -30,7 +30,7 @@ export interface DragIn {
   readonly onMove: (nodeId: string, slot: MoveSlot) => void
   readonly onStep: (nodeId: string, act: TreeAct) => void
   readonly onWire: (fromId: string, toId: string) => void
-  readonly onMarquee: (nodeIds: readonly string[]) => void
+  readonly onMarquee: (nodeIds: readonly string[], additive: boolean) => void
   readonly onClearSel: () => void
 }
 
@@ -71,6 +71,7 @@ export interface Session {
   wire: WireLine | null
   slideDx: number
   pinchDist: number
+  additive: boolean
   picked: string[]
   timer: ReturnType<typeof setTimeout> | null
 }
@@ -109,6 +110,7 @@ export function makeSession(kind: ModeKind, pointerId: number, start: Point, nod
     wire: null,
     slideDx: 0,
     pinchDist: 0,
+    additive: false,
     picked: [],
     timer: null,
   }
@@ -166,7 +168,7 @@ export function commitSession(sess: Session, cur: DragIn): void {
   }
   if (sess.kind === MODE_KIND.MARQUEE) {
     cur.scene.setMarquee(null)
-    cur.onMarquee(sess.picked)
+    cur.onMarquee(sess.picked, sess.additive)
     return
   }
   _commitTree(sess, cur)

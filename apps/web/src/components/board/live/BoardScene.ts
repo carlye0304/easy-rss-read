@@ -2,7 +2,7 @@ import type { InkStroke } from '@easy-rss/shared'
 import { paintFx } from '@/components/board/live/boardFx'
 import type { EraserRing, FxState, ShapeDraft } from '@/components/board/live/boardFx'
 import { hitRelEdge, paintBase, paintHot } from '@/components/board/live/boardPaint'
-import type { LiveOverride, StaticData, ThemeInk } from '@/components/board/live/boardPaint'
+import type { StaticData, ThemeInk } from '@/components/board/live/boardPaint'
 import {
   DOUBLE,
   OVERSCAN,
@@ -36,6 +36,7 @@ const EMPTY_FX: FxState = Object.freeze({
   eraser: null,
 })
 const EMPTY_SET: ReadonlySet<string> = new Set()
+const KEY_SEP = ','
 const PROP_INK2 = '--ink-2'
 const PROP_ACCENT = '--accent'
 const DEF_INK = '#8E9BAE'
@@ -53,8 +54,9 @@ export class BoardScene {
   private vp: Viewport = INIT_VIEWPORT
   private bakedVp: Viewport | null = null
   private data: StaticData = EMPTY_DATA
-  private live: LiveOverride | null = null
-  private liveId: string | null = null
+  private liveMap: ReadonlyMap<string, NodeBox> | null = null
+  private liveIds: ReadonlySet<string> = EMPTY_SET
+  private liveKey = ''
   private hotLabels = new Map<string, HotLabel>()
   private hiddenInk: ReadonlySet<string> = EMPTY_SET
   private fx: FxState = EMPTY_FX
@@ -121,7 +123,7 @@ export class BoardScene {
       return
     }
     this.data = { ...this.data, spots, treeEdges, relEdges }
-    this._schedule(true, this.live !== null)
+    this._schedule(true, this.liveMap !== null)
   }
 
   setStrokes(strokes: readonly InkStroke[]): void {
@@ -154,23 +156,25 @@ export class BoardScene {
       this._syncFxOnly()
       return
     }
-    this._schedule(true, this.live !== null || _hasFx(this.fx))
+    this._schedule(true, this.liveMap !== null || _hasFx(this.fx))
   }
 
   private _syncFxOnly(): void {
-    if (this.live !== null || _hasFx(this.fx)) {
+    if (this.liveMap !== null || _hasFx(this.fx)) {
       this._schedule(false, true)
     }
   }
 
-  setLiveNode(live: LiveOverride | null): void {
-    const nextId = live?.id ?? null
-    const idChanged = nextId !== this.liveId
-    this.live = live
-    if (idChanged) {
+  setLiveNodes(map: ReadonlyMap<string, NodeBox> | null): void {
+    const nextMap = map && map.size > 0 ? map : null
+    const nextKey = nextMap ? [...nextMap.keys()].join(KEY_SEP) : ''
+    const changed = nextKey !== this.liveKey
+    this.liveMap = nextMap
+    if (changed) {
       resetHotLabels(this.hotLabels)
-      this.hotLabels = nextId ? cacheHotLabels(this.world, this.data.relEdges, nextId) : new Map()
-      this.liveId = nextId
+      this.liveIds = nextMap ? new Set(nextMap.keys()) : EMPTY_SET
+      this.hotLabels = nextMap ? cacheHotLabels(this.world, this.data.relEdges, this.liveIds) : new Map()
+      this.liveKey = nextKey
       this._schedule(true, true)
       return
     }
@@ -256,7 +260,7 @@ export class BoardScene {
           w: this.width,
           h: this.height,
           data: this.data,
-          skipId: this.liveId,
+          skipIds: this.liveIds,
           hiddenInk: this.hiddenInk,
           colors: this.colors,
         })
@@ -266,8 +270,8 @@ export class BoardScene {
       this.dirtyFx = false
       const ctx = beginFrame(this.fxEl, this.width, this.height, this.dpr)
       if (ctx) {
-        if (this.live) {
-          const mids = paintHot(ctx, { vp: this.vp, data: this.data, live: this.live, colors: this.colors })
+        if (this.liveMap) {
+          const mids = paintHot(ctx, { vp: this.vp, data: this.data, liveMap: this.liveMap, colors: this.colors })
           moveHotLabels(this.hotLabels, mids)
         }
         paintFx(ctx, this.vp, this.fx, this.colors.accent)

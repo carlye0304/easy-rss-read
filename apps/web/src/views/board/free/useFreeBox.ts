@@ -6,13 +6,17 @@ import { RESIZE_DIR, snapMove, snapResize } from '@/domain/tree/guides'
 import type { ResizeDir } from '@/domain/tree/guides'
 import type { NodeSpot } from '@/domain/tree/layout'
 import type { Viewport } from '@/domain/tree/viewport'
+import type { BatchMove } from '@/store/canvas/batch-ops'
+import { moveBox, otherBoxes, resizeBox } from '@/views/board/free/boxGeom'
 
 export interface FreeBoxIn {
   readonly spots: ReadonlyMap<string, NodeSpot>
+  readonly selectedIds: readonly string[]
   readonly getVp: () => Viewport
   readonly worldRef: RefObject<HTMLDivElement | null>
   readonly scene: BoardScene
   readonly onPlace: (nodeId: string, x: number, y: number) => void
+  readonly onPlaceBatch: (moves: readonly BatchMove[]) => void
   readonly onResize: (nodeId: string, box: NodeBox) => void
   readonly onResetSize: (nodeId: string) => void
 }
@@ -21,10 +25,17 @@ export interface FreeBoxOut {
   readonly onResizeDown: (nodeId: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
   readonly onResetSize: (nodeId: string) => void
   readonly startFreeDrag: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
+  readonly didJustDrag: () => boolean
 }
 
 const OP_KIND = Object.freeze({ MOVE: 'move', RESIZE: 'resize' } as const)
 type OpKind = (typeof OP_KIND)[keyof typeof OP_KIND]
+
+interface PeerItem {
+  readonly id: string
+  readonly origin: NodeBox
+  readonly el: HTMLElement | null
+}
 
 interface ActiveOp {
   readonly mode: OpKind
@@ -34,6 +45,7 @@ interface ActiveOp {
   readonly startX: number
   readonly startY: number
   readonly origin: NodeBox
+  readonly peers: readonly PeerItem[]
   readonly others: readonly NodeBox[]
   readonly nodeEl: HTMLElement | null
   lastX: number
@@ -48,54 +60,42 @@ interface ActiveOp {
 const EV_MOVE = 'pointermove'
 const EV_UP = 'pointerup'
 const EV_CANCEL = 'pointercancel'
-const MIN_W = 44
-const MIN_H = 44
-const MAX_SZ = 2400
 const MIN_DRAG = 4
+const SUPPRESS_MS = 60
 const ATTR_MOVING = 'moving'
 const FLAG_ON = '1'
 const PX = 'px'
 
-// 120fps 零 React 重渲染拖拽与四角缩放：节点 DOM + 相连边 + 对齐标线在同一 rAF 帧内同步运动，松手零回弹
+// 120fps 零 React 重渲染单/多节点拖拽与四角缩放：节点 DOM + 相连热边 + 对齐标线同帧运动，松手零回弹
 export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
   const opRef = useRef<ActiveOp | null>(null)
   const inRef = useRef(input)
+  const draggedRef = useRef(false)
   inRef.current = input
 
-  const onResizeDown = useCallback(
-    (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>): void => {
-      ev.stopPropagation()
-      const op = _beginOp(inRef.current, id, OP_KIND.RESIZE, dir, ev)
-      if (op) {
-        opRef.current = op
-      }
-    },
-    [],
-  )
-
-  const startFreeDrag = useCallback(
-    (id: string, ev: ReactPointerEvent<HTMLElement>): void => {
-      if (ev.button !== 0) {
-        return
-      }
-      ev.stopPropagation()
-      const op = _beginOp(inRef.current, id, OP_KIND.MOVE, RESIZE_DIR.SE, ev)
-      if (op) {
-        opRef.current = op
-      }
-    },
-    [],
-  )
-
-  const onResetSize = useCallback((id: string): void => {
-    inRef.current.onResetSize(id)
+  const onResizeDown = useCallback((id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>): void => {
+    ev.stopPropagation()
+    const op = _beginOp(inRef.current, id, OP_KIND.RESIZE, dir, ev)
+    if (op) { opRef.current = op }
   }, [])
 
-  _useBoxEvents(opRef, inRef)
+  const startFreeDrag = useCallback((id: string, ev: ReactPointerEvent<HTMLElement>): void => {
+    if (ev.button !== 0) {
+      return
+    }
+    ev.stopPropagation()
+    const op = _beginOp(inRef.current, id, OP_KIND.MOVE, RESIZE_DIR.SE, ev)
+    if (op) { opRef.current = op }
+  }, [])
+
+  const onResetSize = useCallback((id: string): void => { inRef.current.onResetSize(id) }, [])
+  const didJustDrag = useCallback((): boolean => draggedRef.current, [])
+
+  _useBoxEvents(opRef, inRef, draggedRef)
 
   return useMemo(
-    () => ({ onResizeDown, onResetSize, startFreeDrag }),
-    [onResizeDown, onResetSize, startFreeDrag],
+    (): FreeBoxOut => ({ onResizeDown, onResetSize, startFreeDrag, didJustDrag }),
+    [onResizeDown, onResetSize, startFreeDrag, didJustDrag],
   )
 }
 
@@ -110,8 +110,10 @@ function _beginOp(
   if (!spot) {
     return null
   }
+  const world = input.worldRef.current
   const origin: NodeBox = { x: spot.x, y: spot.y, w: spot.w, h: spot.h }
-  const nodeEl = input.worldRef.current?.querySelector<HTMLElement>(`[data-node-id="${id}"]`) ?? null
+  const peers = mode === OP_KIND.MOVE ? _collectPeers(input, id, world) : []
+  const moving = new Set<string>([id, ...peers.map((p) => p.id)])
   return {
     mode,
     id,
@@ -120,8 +122,9 @@ function _beginOp(
     startX: ev.clientX,
     startY: ev.clientY,
     origin,
-    others: _otherBoxes(input.spots, id),
-    nodeEl,
+    peers,
+    others: otherBoxes(input.spots, moving),
+    nodeEl: _findEl(world, id),
     lastX: ev.clientX,
     lastY: ev.clientY,
     altKey: ev.altKey,
@@ -132,13 +135,31 @@ function _beginOp(
   }
 }
 
+function _collectPeers(input: FreeBoxIn, leadId: string, world: HTMLDivElement | null): PeerItem[] {
+  if (input.selectedIds.length <= 1 || !input.selectedIds.includes(leadId)) {
+    return []
+  }
+  const out: PeerItem[] = []
+  for (const pid of input.selectedIds) {
+    if (pid === leadId) {
+      continue
+    }
+    const sp = input.spots.get(pid)
+    if (sp && !sp.frameHead) {
+      out.push({ id: pid, origin: { x: sp.x, y: sp.y, w: sp.w, h: sp.h }, el: _findEl(world, pid) })
+    }
+  }
+  return out
+}
+
 function _useBoxEvents(
   opRef: { current: ActiveOp | null },
   inRef: { readonly current: FreeBoxIn },
+  draggedRef: { current: boolean },
 ): void {
   useEffect(() => {
     const onMove = (ev: PointerEvent): void => _queueStep(opRef.current, inRef.current, ev)
-    const onUp = (ev: PointerEvent): void => _endOp(opRef, inRef.current, ev)
+    const onUp = (ev: PointerEvent): void => _endOp(opRef, inRef.current, draggedRef, ev)
     window.addEventListener(EV_MOVE, onMove, { passive: false })
     window.addEventListener(EV_UP, onUp)
     window.addEventListener(EV_CANCEL, onUp)
@@ -147,7 +168,7 @@ function _useBoxEvents(
       window.removeEventListener(EV_UP, onUp)
       window.removeEventListener(EV_CANCEL, onUp)
     }
-  }, [opRef, inRef])
+  }, [opRef, inRef, draggedRef])
 }
 
 function _queueStep(op: ActiveOp | null, input: FreeBoxIn, ev: PointerEvent): void {
@@ -175,35 +196,38 @@ function _applyStep(op: ActiveOp, input: FreeBoxIn): void {
   const scale = input.getVp().scale || 1
   const dx = (op.lastX - op.startX) / scale
   const dy = (op.lastY - op.startY) / scale
-  const raw = op.mode === OP_KIND.MOVE ? _moveBox(op.origin, dx, dy) : _resizeBox(op.origin, op.dir, dx, dy)
+  const raw = op.mode === OP_KIND.MOVE ? moveBox(op.origin, dx, dy) : resizeBox(op.origin, op.dir, dx, dy)
   const snapped = op.mode === OP_KIND.MOVE
     ? snapMove(raw, op.others, scale, op.altKey)
     : snapResize(raw, op.dir, op.others, scale, op.altKey)
   op.lastBox = snapped.box
-  _syncNodeDom(op, snapped.box)
-  input.scene.setLiveNode({ id: op.id, box: snapped.box })
+  const tx = snapped.box.x - op.origin.x
+  const ty = snapped.box.y - op.origin.y
+  _syncNodeDom(op, snapped.box, tx, ty)
+  input.scene.setLiveNodes(_liveMap(op, snapped.box, tx, ty))
   input.scene.setGuides(snapped.guides)
   input.scene.flushNow()
 }
 
-function _syncNodeDom(op: ActiveOp, box: NodeBox): void {
-  if (!op.nodeEl) {
-    return
-  }
-  const tx = box.x - op.origin.x
-  const ty = box.y - op.origin.y
+function _syncNodeDom(op: ActiveOp, box: NodeBox, tx: number, ty: number): void {
+  const tr = `translate3d(${String(tx)}${PX}, ${String(ty)}${PX}, 0)`
   if (!op.domMarked) {
     op.domMarked = true
-    op.nodeEl.dataset[ATTR_MOVING] = FLAG_ON
+    _forEls(op, (el) => { el.dataset[ATTR_MOVING] = FLAG_ON })
   }
-  op.nodeEl.style.transform = `translate3d(${String(tx)}${PX}, ${String(ty)}${PX}, 0)`
-  if (op.mode === OP_KIND.RESIZE) {
+  _forEls(op, (el) => { el.style.transform = tr })
+  if (op.nodeEl && op.mode === OP_KIND.RESIZE) {
     op.nodeEl.style.width = `${String(box.w)}${PX}`
     op.nodeEl.style.height = `${String(box.h)}${PX}`
   }
 }
 
-function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: PointerEvent): void {
+function _endOp(
+  opRef: { current: ActiveOp | null },
+  input: FreeBoxIn,
+  draggedRef: { current: boolean },
+  ev: PointerEvent,
+): void {
   const op = opRef.current
   if (!op || op.pointerId !== ev.pointerId) {
     return
@@ -211,64 +235,64 @@ function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: Point
   if (op.rafId) {
     cancelAnimationFrame(op.rafId)
     op.rafId = 0
-    if (op.moved) {
-      _applyStep(op, input)
-    }
+    if (op.moved) { _applyStep(op, input) }
   }
   opRef.current = null
   input.scene.setGuides([])
   if (!op.moved) {
-    input.scene.setLiveNode(null)
+    input.scene.setLiveNodes(null)
     return
   }
-  if (op.mode === OP_KIND.RESIZE) {
-    input.onResize(op.id, op.lastBox)
-  } else {
-    input.onPlace(op.id, op.lastBox.x, op.lastBox.y)
-  }
-  // 等 React 提交最新 left/top/w/h 后再清临时 transform，彻底消除松手 1 帧闪烁回弹
+  draggedRef.current = true
+  setTimeout(() => { draggedRef.current = false }, SUPPRESS_MS)
+  _commitOp(op, input)
+  // 等 React 提交最新坐标/尺寸后再清临时 transform，消除松手 1 帧闪烁回弹
   requestAnimationFrame(() => {
-    if (op.nodeEl) {
-      delete op.nodeEl.dataset[ATTR_MOVING]
-      op.nodeEl.style.transform = ''
-    }
-    input.scene.setLiveNode(null)
+    _clearDom(op)
+    input.scene.setLiveNodes(null)
   })
 }
 
-function _otherBoxes(spots: ReadonlyMap<string, NodeSpot>, skipId: string): NodeBox[] {
-  const out: NodeBox[] = []
-  for (const spot of spots.values()) {
-    if (spot.id !== skipId && !spot.frameHead) {
-      out.push({ x: spot.x, y: spot.y, w: spot.w, h: spot.h })
-    }
+function _commitOp(op: ActiveOp, input: FreeBoxIn): void {
+  if (op.mode === OP_KIND.RESIZE) {
+    input.onResize(op.id, op.lastBox)
+    return
+  }
+  if (op.peers.length === 0) {
+    input.onPlace(op.id, op.lastBox.x, op.lastBox.y)
+    return
+  }
+  const tx = op.lastBox.x - op.origin.x
+  const ty = op.lastBox.y - op.origin.y
+  const moves: BatchMove[] = [
+    { id: op.id, x: op.lastBox.x, y: op.lastBox.y },
+    ...op.peers.map((p) => ({ id: p.id, x: p.origin.x + tx, y: p.origin.y + ty })),
+  ]
+  input.onPlaceBatch(moves)
+}
+
+function _clearDom(op: ActiveOp): void {
+  _forEls(op, (el) => {
+    delete el.dataset[ATTR_MOVING]
+    el.style.transform = ''
+  })
+}
+
+function _forEls(op: ActiveOp, fn: (el: HTMLElement) => void): void {
+  if (op.nodeEl) { fn(op.nodeEl) }
+  for (const peer of op.peers) {
+    if (peer.el) { fn(peer.el) }
+  }
+}
+
+function _liveMap(op: ActiveOp, box: NodeBox, tx: number, ty: number): Map<string, NodeBox> {
+  const out = new Map<string, NodeBox>([[op.id, box]])
+  for (const p of op.peers) {
+    out.set(p.id, { ...p.origin, x: p.origin.x + tx, y: p.origin.y + ty })
   }
   return out
 }
 
-function _moveBox(origin: NodeBox, dx: number, dy: number): NodeBox {
-  return { x: Math.round(origin.x + dx), y: Math.round(origin.y + dy), w: origin.w, h: origin.h }
-}
-
-function _resizeBox(origin: NodeBox, dir: ResizeDir, dx: number, dy: number): NodeBox {
-  let { x, y, w, h } = origin
-  if (dir === RESIZE_DIR.NW || dir === RESIZE_DIR.SW) {
-    const nextW = _clamp(origin.w - dx, MIN_W, MAX_SZ)
-    x = origin.x + (origin.w - nextW)
-    w = nextW
-  } else {
-    w = _clamp(origin.w + dx, MIN_W, MAX_SZ)
-  }
-  if (dir === RESIZE_DIR.NW || dir === RESIZE_DIR.NE) {
-    const nextH = _clamp(origin.h - dy, MIN_H, MAX_SZ)
-    y = origin.y + (origin.h - nextH)
-    h = nextH
-  } else {
-    h = _clamp(origin.h + dy, MIN_H, MAX_SZ)
-  }
-  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }
-}
-
-function _clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val))
+function _findEl(world: HTMLDivElement | null, id: string): HTMLElement | null {
+  return world?.querySelector<HTMLElement>(`[data-node-id="${id}"]`) ?? null
 }

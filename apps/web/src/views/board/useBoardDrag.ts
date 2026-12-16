@@ -19,6 +19,7 @@ import {
 } from '@/views/board/dragSession'
 import type { DragIn, DragSnap, Session } from '@/views/board/dragSession'
 import { readNodeRects } from '@/views/board/flipDom'
+import { useSpaceHold } from '@/views/board/free/spacePan'
 
 export type { DragIn }
 
@@ -38,6 +39,7 @@ export interface DragOut {
   readonly onCanvasDown: (ev: ReactPointerEvent<HTMLDivElement>) => void
   readonly onCanvasClick: () => void
   readonly onWheel: (ev: WheelEvent<HTMLDivElement>) => void
+  readonly isSpaceHeld: () => boolean
   readonly cancelDrag: () => void
 }
 
@@ -46,6 +48,7 @@ interface DragBag {
   readonly touches: Map<number, Point>
   latest: DragIn
   suppress: boolean
+  spaceRef: RefObject<boolean>
   wheelTimer: ReturnType<typeof setTimeout> | null
   wheelRect: DOMRect | null
 }
@@ -65,34 +68,27 @@ const SUPPRESS_MS = 60
 
 export function useBoardDrag(input: DragIn): DragOut {
   const [snap, setSnap] = useState<DragSnap>(IDLE_DRAG)
+  const spaceRef = useSpaceHold(input.view === SHEET_VIEW.MAP, input.canvasRef)
   const bagRef = useRef<DragBag>({
     sess: null,
     touches: new Map(),
     latest: input,
     suppress: false,
+    spaceRef,
     wheelTimer: null,
     wheelRect: null,
   })
   bagRef.current.latest = input
+  bagRef.current.spaceRef = spaceRef
 
   const cancelDrag = useCallback((): void => _abortDrag(bagRef.current, setSnap), [])
-  const onWireDown = useCallback(
-    (id: string, ev: ReactPointerEvent<HTMLElement>): void => _wireDown(id, ev, bagRef.current),
-    [],
-  )
-  const onCanvasDown = useCallback(
-    (ev: ReactPointerEvent<HTMLDivElement>): void => _canvasDown(ev, bagRef.current),
-    [],
-  )
+  const isSpaceHeld = useCallback((): boolean => bagRef.current.spaceRef.current, [])
+  const onWireDown = useCallback((id: string, ev: ReactPointerEvent<HTMLElement>): void => _wireDown(id, ev, bagRef.current), [])
+  const onCanvasDown = useCallback((ev: ReactPointerEvent<HTMLDivElement>): void => _canvasDown(ev, bagRef.current), [])
   const onCanvasClick = useCallback((): void => {
-    if (!bagRef.current.suppress) {
-      bagRef.current.latest.onClearSel()
-    }
+    if (!bagRef.current.suppress) { bagRef.current.latest.onClearSel() }
   }, [])
-  const onWheel = useCallback(
-    (ev: WheelEvent<HTMLDivElement>): void => _handleWheel(ev, bagRef.current),
-    [],
-  )
+  const onWheel = useCallback((ev: WheelEvent<HTMLDivElement>): void => _handleWheel(ev, bagRef.current), [])
 
   _useWinPointers(bagRef, setSnap)
 
@@ -106,6 +102,7 @@ export function useBoardDrag(input: DragIn): DragOut {
     onCanvasDown,
     onCanvasClick,
     onWheel,
+    isSpaceHeld,
     cancelDrag,
   }
 }
@@ -161,7 +158,7 @@ function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void 
   if (cur.view !== SHEET_VIEW.MAP) {
     return
   }
-  if (ev.button === MID_BTN) {
+  if (ev.button === MID_BTN || (ev.button === 0 && bag.spaceRef.current)) {
     ev.preventDefault()
     bag.sess = makeSession(MODE_KIND.PAN, ev.pointerId, { x: ev.clientX, y: ev.clientY }, '', cur.getVp())
     return
@@ -179,11 +176,9 @@ function _canvasDown(ev: ReactPointerEvent<HTMLDivElement>, bag: DragBag): void 
     bag.sess = pinch
     return
   }
-  const kind = ev.shiftKey || cur.multi ? MODE_KIND.MARQUEE : MODE_KIND.PAN
-  const sess = makeSession(kind, ev.pointerId, pt, '', cur.getVp())
-  if (kind === MODE_KIND.MARQUEE) {
-    sess.targets = readNodeRects(cur.worldRef.current)
-  }
+  const sess = makeSession(MODE_KIND.MARQUEE, ev.pointerId, pt, '', cur.getVp())
+  sess.additive = ev.shiftKey || cur.multi
+  sess.targets = readNodeRects(cur.worldRef.current)
   bag.sess = sess
 }
 

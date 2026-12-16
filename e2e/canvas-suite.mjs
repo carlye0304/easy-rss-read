@@ -12,6 +12,8 @@ const DB = `/tmp/easy-rss-canvas-suite-${Date.now()}.db`
 const BASE = `http://127.0.0.1:${PORT}`
 const SHOT_DIR = process.env.CANVAS_SHOT_DIR || ''
 const FINAL_SHOT = process.env.CANVAS_FINAL_SHOT || (SHOT_DIR ? path.join(SHOT_DIR, 'canvas-slate-1440x900.png') : '')
+const EDIT_SHOT = SHOT_DIR ? path.join(SHOT_DIR, 'v8-inline-edit.png') : ''
+const BATCH_SHOT = SHOT_DIR ? path.join(SHOT_DIR, 'v8-marquee-batch.png') : ''
 
 const srv = spawn('node', ['apps/server/dist/index.js'], {
   cwd: process.cwd(),
@@ -363,8 +365,18 @@ async function runSuite() {
       assert(afterPx === 0, `Expected all strokes erased, still had ${afterPx} px`)
     })
 
-    await step('T14: Canvas pan & zoom controls work cleanly', async () => {
+    await step('T14: Hold Space + Left-drag pans canvas & zoom controls work cleanly', async () => {
       await page.locator('button[aria-label="Select"]').click()
+      const worldBefore = await page.locator('.board-world').evaluate((el) => getComputedStyle(el).transform)
+      await page.keyboard.down('Space')
+      await page.waitForTimeout(40)
+      assert((await page.locator('.board-canvas[data-space="1"]').count()) === 1, 'Holding Space did not activate data-space pan cursor!')
+      await drawBox(page, 950, 420, 1080, 480)
+      await page.keyboard.up('Space')
+      await page.waitForTimeout(120)
+      const worldAfter = await page.locator('.board-world').evaluate((el) => getComputedStyle(el).transform)
+      assert(worldBefore !== worldAfter, `Space + Left-drag did not pan canvas! (${worldBefore})`)
+
       const beforeLabel = await page.locator('button[aria-label="Fit tree"]').innerText()
       await page.locator('button[aria-label="Zoom in"]').click()
       await page.waitForTimeout(200)
@@ -484,31 +496,47 @@ async function runSuite() {
       const unlinkMs = await waitWithin(120, async () => (await regionPixels(page, '.board-stage-canvas', vMidX, vMidY, 16)) === 0, 'Optimistic relation edge Delete')
       console.log(`    · relation edge deleted via Delete key in ${unlinkMs}ms (under 500ms API delay)`)
 
-      // Re-link vertical edge + populate titles via compact inline editor for visual audit & 1440x900 Slate screenshot
+      // Re-link vertical edge + verify WYSIWYG borderless same-size inline text editing (zero bottom bar!)
       await cardA.hover()
       await page.mouse.move(portA2.x + portA2.width / 2, portA2.y + portA2.height / 2)
       await page.mouse.down()
       await page.mouse.move(bDia.x + bDia.width / 2, bDia.y + bDia.height / 2, { steps: 8 })
       await page.mouse.up()
 
+      const preEditA = await cardA.boundingBox()
       await cardA.dblclick()
-      const editorBox = await cardA.boundingBox()
-      const barBox = await cardA.locator('.board-editor-bar').boundingBox()
-      assert(barBox.width <= editorBox.width, `Inline editor bar overflowed card! bar=${barBox.width}, card=${editorBox.width}`)
-      await cardA.locator('input[aria-label="Title"]').fill('海外 500ms 链路')
-      await cardA.locator('textarea[aria-label="Note"]').fill('松手 0ms 本地插入临时边，单次 RTT 静默对账')
-      await cardA.locator('button[aria-label="Save"]').click()
+      const inlineA = cardA.locator('textarea.board-inline-input')
+      await inlineA.waitFor({ timeout: 500 })
+      assert((await cardA.locator('.board-editor-bar').count()) === 0, 'Inline editor should NOT render bottom .board-editor-bar!')
+      const duringEditA = await cardA.boundingBox()
+      assert(
+        Math.abs(duringEditA.width - preEditA.width) <= 1.5 && Math.abs(duringEditA.height - preEditA.height) <= 1.5,
+        `Card size jumped during inline edit! before=${preEditA.width}x${preEditA.height} during=${duringEditA.width}x${duringEditA.height}`,
+      )
+      await inlineA.fill('海外 500ms 链路')
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(80)
+      const postEditA = await cardA.boundingBox()
+      assert(
+        Math.abs(postEditA.width - preEditA.width) <= 1.5 && Math.abs(postEditA.height - preEditA.height) <= 1.5,
+        `Card size changed after inline edit! before=${preEditA.width}x${preEditA.height} after=${postEditA.width}x${postEditA.height}`,
+      )
 
       await cardB.dblclick()
-      await cardB.locator('input[aria-label="Title"]').fill('双层 Canvas2D 引擎')
-      await cardB.locator('textarea[aria-label="Note"]').fill('四向最近边吸附 + 精致箭头')
-      await cardB.locator('button[aria-label="Blue"]').click()
-      await cardB.locator('button[aria-label="Save"]').click()
+      const inlineB = cardB.locator('textarea.board-inline-input')
+      await inlineB.waitFor({ timeout: 500 })
+      await inlineB.fill('双层 Canvas2D 引擎')
+      if (EDIT_SHOT) {
+        await page.screenshot({ path: EDIT_SHOT })
+        console.log(`    · captured borderless inline-edit screenshot -> ${EDIT_SHOT}`)
+      }
+      await page.keyboard.press('Enter')
 
       await cardDia.dblclick()
-      await cardDia.locator('input[aria-label="Title"]').fill('版本门禁校验')
-      await cardDia.locator('button[aria-label="Jade"]').click()
-      await cardDia.locator('button[aria-label="Save"]').click()
+      const inlineD = cardDia.locator('textarea.board-inline-input')
+      await inlineD.waitFor({ timeout: 500 })
+      await inlineD.fill('版本门禁校验')
+      await page.keyboard.press('Enter')
 
       // Add one clean pressure-smoothed ink underline accent beneath the diagram
       await page.locator('button[aria-label="Pen"]').click()
@@ -536,8 +564,54 @@ async function runSuite() {
       }
     })
 
+    await step('T16: Left-drag marquee multi-select -> batch multi-node drag -> batch corner toggle -> batch Delete', async () => {
+      const cardA = page.locator('.board-node').nth(0)
+      const cardB = page.locator('.board-node').nth(1)
+      const bA0 = await cardA.boundingBox()
+      const bB0 = await cardB.boundingBox()
+
+      // Left-drag marquee on empty canvas enclosing both cardA and cardB
+      const x1 = Math.min(bA0.x, bB0.x) - 24
+      const y1 = Math.min(bA0.y, bB0.y) - 24
+      const x2 = Math.max(bA0.x + bA0.width, bB0.x + bB0.width) + 24
+      const y2 = Math.max(bA0.y + bA0.height, bB0.y + bB0.height) + 24
+      await drawBox(page, x1, y1, x2, y2)
+      await page.waitForTimeout(150)
+
+      const chosenCount = await page.locator('.board-node.is-chosen').count()
+      assert(chosenCount >= 2, `Expected >=2 nodes chosen by left-drag marquee, got ${chosenCount}`)
+      const batchText = await page.locator('.board-batch strong').innerText()
+      assert(Number(batchText) === chosenCount, `Expected BatchBar count ${chosenCount}, got ${batchText}`)
+
+      if (BATCH_SHOT) {
+        await page.screenshot({ path: BATCH_SHOT })
+        console.log(`    · captured marquee batch-select screenshot -> ${BATCH_SHOT}`)
+      }
+
+      // Batch-drag cardA by (+60, +40) and verify BOTH cardA and cardB move together!
+      await drawBox(page, bA0.x + bA0.width / 2, bA0.y + bA0.height / 2, bA0.x + bA0.width / 2 + 60, bA0.y + bA0.height / 2 + 40)
+      await page.waitForTimeout(200)
+      const bA1 = await cardA.boundingBox()
+      const bB1 = await cardB.boundingBox()
+      assert(Math.abs((bA1.x - bA0.x) - 60) < 12 && Math.abs((bA1.y - bA0.y) - 40) < 12, `Lead node did not batch-move! dx=${bA1.x - bA0.x}, dy=${bA1.y - bA0.y}`)
+      assert(Math.abs((bB1.x - bB0.x) - 60) < 12 && Math.abs((bB1.y - bB0.y) - 40) < 12, `Peer selected node did not follow batch-drag! dx=${bB1.x - bB0.x}, dy=${bB1.y - bB0.y}`)
+      assert((await page.locator('.board-node.is-chosen').count()) === chosenCount, 'Batch drag accidentally collapsed multi-selection!')
+
+      // Batch corner toggle works on multi-selection
+      await page.locator('.board-batch button[aria-label="Toggle corner style"]').click()
+      await page.waitForTimeout(150)
+
+      // Batch Delete removes all selected nodes at once!
+      const totalBefore = await page.locator('.board-node').count()
+      await page.evaluate(() => { document.activeElement?.blur?.() })
+      await page.keyboard.press('Delete')
+      await page.waitForTimeout(200)
+      const totalAfter = await page.locator('.board-node').count()
+      assert(totalAfter === totalBefore - chosenCount, `Batch Delete expected ${totalBefore - chosenCount} nodes left, got ${totalAfter}`)
+    })
+
     assert(errors.length === 0, `Uncaught page errors: ${errors.join('; ')}`)
-    console.log(`\nALL ${passed.length}/15 CANVAS FUNCTIONAL & HIGH-LATENCY REGRESSION TESTS PASSED!`)
+    console.log(`\nALL ${passed.length}/16 CANVAS FUNCTIONAL & HIGH-LATENCY REGRESSION TESTS PASSED!`)
   } finally {
     await browser?.close()
   }

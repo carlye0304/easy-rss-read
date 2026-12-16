@@ -3,6 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import type { MapNode } from '@easy-rss/shared'
 import { LAYER_DIR } from '@/domain/board'
 import type { LayerDir } from '@/domain/board'
+import { SHEET_VIEW } from '@/domain/route'
+import type { SheetView } from '@/domain/route'
 import { TOPIC_PLACE } from '@/domain/tree/batch'
 import type { TopicPlace } from '@/domain/tree/batch'
 import { TREE_ACT } from '@/domain/tree/moves'
@@ -16,6 +18,7 @@ export interface KeysIn {
   readonly selectedIds: readonly string[]
   readonly multi: boolean
   readonly focusId: string | null
+  readonly view: SheetView
   readonly dragging: boolean
   readonly hasPopup: boolean
   readonly captureFlip: () => void
@@ -243,7 +246,7 @@ function _miscNodeKey(
   ctx: KeysIn,
 ): void {
   const k = ev.key
-  if (k === KEY_SPACE) {
+  if (k === KEY_SPACE && ctx.view !== SHEET_VIEW.MAP) {
     ev.preventDefault()
     ctx.captureFlip()
     ctx.onFold(nodeId)

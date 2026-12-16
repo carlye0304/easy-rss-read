@@ -152,9 +152,9 @@ export function selectNode(nodeId: string, additive: boolean): void {
   boardStore.set({ selectedIds: nextIds, selectedId: nextIds[0] ?? snap.mountId })
 }
 
-export function selectBox(nodeIds: readonly string[]): void {
+export function selectBox(nodeIds: readonly string[], additive = false): void {
   const snap = boardStore.get()
-  const nextIds = dedupeOrder(nodeIds)
+  const nextIds = dedupeOrder(additive ? [...snap.selectedIds, ...nodeIds] : nodeIds)
   if (_sameIds(snap.selectedIds, nextIds)) {
     return
   }

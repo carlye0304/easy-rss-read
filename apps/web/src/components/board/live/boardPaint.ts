@@ -8,11 +8,6 @@ import type { RelLine, Viewport } from '@/domain/tree/viewport'
 
 export { hitRelEdge }
 
-export interface LiveOverride {
-  readonly id: string
-  readonly box: NodeBox
-}
-
 export interface StaticData {
   readonly spots: ReadonlyMap<string, NodeSpot>
   readonly treeEdges: readonly TreeEdge[]
@@ -32,7 +27,7 @@ export interface BaseFrame {
   readonly w: number
   readonly h: number
   readonly data: StaticData
-  readonly skipId: string | null
+  readonly skipIds: ReadonlySet<string>
   readonly hiddenInk: ReadonlySet<string>
   readonly colors: ThemeInk
 }
@@ -40,7 +35,7 @@ export interface BaseFrame {
 export interface HotFrame {
   readonly vp: Viewport
   readonly data: StaticData
-  readonly live: LiveOverride
+  readonly liveMap: ReadonlyMap<string, NodeBox>
   readonly colors: ThemeInk
 }
 
@@ -57,29 +52,29 @@ const JOIN_ROUND = 'round'
 
 // 静态底图：仅绘制未参与拖拽的树边/关联边 + 视口裁切的历史笔迹（分批次减少状态切换）
 export function paintBase(ctx: CanvasRenderingContext2D, frame: BaseFrame): void {
-  const { vp, pad, data, skipId, hiddenInk, colors } = frame
+  const { vp, pad, data, skipIds, hiddenInk, colors } = frame
   const view = _viewRect(vp, pad, frame.w, frame.h)
   ctx.save()
   ctx.translate(vp.x + pad, vp.y + pad)
   ctx.scale(vp.scale, vp.scale)
-  _drawTrees(ctx, data.treeEdges, skipId, view, colors.treeStroke)
-  _drawRels(ctx, data.relEdges, skipId, view, colors.relStroke)
+  _drawTrees(ctx, data.treeEdges, skipIds, view, colors.treeStroke)
+  _drawRels(ctx, data.relEdges, skipIds, view, colors.relStroke)
   drawInkStrokes(ctx, data.strokes, hiddenInk, view)
   ctx.restore()
 }
 
-// 动态热边：拖拽/缩放期间仅重绘连接当前活动节点的 1-3 条边，零底图重绘
+// 动态热边：单/多节点拖拽缩放期间仅重绘连接活动节点的边，零底图重绘
 export function paintHot(
   ctx: CanvasRenderingContext2D,
   frame: HotFrame,
 ): ReadonlyMap<string, Point> {
-  const { vp, data, live, colors } = frame
+  const { vp, data, liveMap, colors } = frame
   const mids = new Map<string, Point>()
   ctx.save()
   ctx.translate(vp.x, vp.y)
   ctx.scale(vp.scale, vp.scale)
-  _drawHotTrees(ctx, data, live, colors.treeStroke)
-  _drawHotRels(ctx, data, live, colors.relStroke, mids)
+  _drawHotTrees(ctx, data, liveMap, colors.treeStroke)
+  _drawHotRels(ctx, data, liveMap, colors.relStroke, mids)
   ctx.restore()
   return mids
 }
@@ -97,7 +92,7 @@ function _viewRect(vp: Viewport, pad: number, w: number, h: number): WorldRect {
 function _drawTrees(
   ctx: CanvasRenderingContext2D,
   edges: readonly TreeEdge[],
-  skipId: string | null,
+  skipIds: ReadonlySet<string>,
   view: WorldRect,
   color: string,
 ): void {
@@ -109,7 +104,7 @@ function _drawTrees(
   ctx.lineCap = CAP_ROUND
   ctx.setLineDash([])
   for (const edge of edges) {
-    if (skipId && (edge.fromId === skipId || edge.toId === skipId)) {
+    if (skipIds.size > 0 && (skipIds.has(edge.fromId) || skipIds.has(edge.toId))) {
       continue
     }
     if (_boxVisible(edge.maskBox, view)) {
@@ -121,7 +116,7 @@ function _drawTrees(
 function _drawRels(
   ctx: CanvasRenderingContext2D,
   rels: readonly RelLine[],
-  skipId: string | null,
+  skipIds: ReadonlySet<string>,
   view: WorldRect,
   color: string,
 ): void {
@@ -130,7 +125,7 @@ function _drawRels(
   }
   const visible: RelLine[] = []
   for (const rel of rels) {
-    if (skipId && (rel.fromId === skipId || rel.toId === skipId)) {
+    if (skipIds.size > 0 && (skipIds.has(rel.fromId) || skipIds.has(rel.toId))) {
       continue
     }
     if (_relVisible(rel, view)) {
@@ -159,7 +154,7 @@ function _drawRels(
 function _drawHotTrees(
   ctx: CanvasRenderingContext2D,
   data: StaticData,
-  live: LiveOverride,
+  liveMap: ReadonlyMap<string, NodeBox>,
   color: string,
 ): void {
   ctx.strokeStyle = color
@@ -167,11 +162,11 @@ function _drawHotTrees(
   ctx.lineCap = CAP_ROUND
   ctx.setLineDash([])
   for (const edge of data.treeEdges) {
-    if (edge.fromId !== live.id && edge.toId !== live.id) {
+    if (!liveMap.has(edge.fromId) && !liveMap.has(edge.toId)) {
       continue
     }
-    const from = _spotOf(data.spots, edge.fromId, live)
-    const to = _spotOf(data.spots, edge.toId, live)
+    const from = _spotOf(data.spots, edge.fromId, liveMap)
+    const to = _spotOf(data.spots, edge.toId, liveMap)
     if (!from || !to) {
       continue
     }
@@ -190,7 +185,7 @@ function _drawHotTrees(
 function _drawHotRels(
   ctx: CanvasRenderingContext2D,
   data: StaticData,
-  live: LiveOverride,
+  liveMap: ReadonlyMap<string, NodeBox>,
   color: string,
   mids: Map<string, Point>,
 ): void {
@@ -199,11 +194,11 @@ function _drawHotRels(
   ctx.lineCap = CAP_ROUND
   ctx.lineJoin = JOIN_ROUND
   for (const rel of data.relEdges) {
-    if (rel.fromId !== live.id && rel.toId !== live.id) {
+    if (!liveMap.has(rel.fromId) && !liveMap.has(rel.toId)) {
       continue
     }
-    const from = _spotOf(data.spots, rel.fromId, live)
-    const to = _spotOf(data.spots, rel.toId, live)
+    const from = _spotOf(data.spots, rel.fromId, liveMap)
+    const to = _spotOf(data.spots, rel.toId, liveMap)
     if (!from || !to) {
       continue
     }
@@ -221,21 +216,22 @@ function _drawHotRels(
 function _spotOf(
   spots: ReadonlyMap<string, NodeSpot>,
   id: string,
-  live: LiveOverride,
+  liveMap: ReadonlyMap<string, NodeBox>,
 ): NodeSpot | undefined {
   const base = spots.get(id)
   if (!base) {
     return undefined
   }
-  if (live.id !== id) {
+  const ov = liveMap.get(id)
+  if (!ov) {
     return base
   }
   return {
     ...base,
-    x: live.box.x,
-    y: live.box.y,
-    w: live.box.w,
-    h: live.box.h,
+    x: ov.x,
+    y: ov.y,
+    w: ov.w,
+    h: ov.h,
   }
 }
 

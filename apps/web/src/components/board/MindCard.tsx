@@ -2,7 +2,8 @@ import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent, ReactElement, RefObject } from 'react'
 import { NODE_SHAPE } from '@easy-rss/shared'
 import type { Anchor, MapNode } from '@easy-rss/shared'
-import { CollapsePill, InlineEditor, MountBadges, OriginDots, buildNodeClass } from '@/components/board/NodeParts'
+import { CardTextEditor } from '@/components/board/live/CardTextEditor'
+import { CollapsePill, MountBadges, OriginDots, buildNodeClass } from '@/components/board/NodeParts'
 import type { EditValues, NodeVisual } from '@/components/board/NodeParts'
 import { cardView, nodeOrigins, tagVar } from '@/domain/board'
 import type { NodeBox } from '@/domain/board'
@@ -110,7 +111,7 @@ function _skipMeasure(spot: NodeSpot, state: NodeVisual): boolean {
 }
 
 function _showHandles(spot: NodeSpot, state: NodeVisual, actions: NodeActions): boolean {
-  return state.chosen && !state.editing && !spot.frameHead && Boolean(actions.onResizeDown)
+  return state.chosen && !state.ticked && !state.editing && !spot.frameHead && Boolean(actions.onResizeDown)
 }
 
 function DiamondBg(): ReactElement {
@@ -159,7 +160,7 @@ function CardInner({ spot, node, editing, actions }: CardInnerProps): ReactEleme
   const info = cardView(node)
   if (editing) {
     return (
-      <InlineEditor
+      <CardTextEditor
         init={{ title: node.cardTitle || info.title, note: node.note, tagColor: node.tagColor }}
         onSave={(vals) => actions.onSaveEdit(node.id, vals)}
         onCancel={actions.onStopEdit}
@@ -278,12 +279,15 @@ function _emitHeight(
 }
 
 function _cardStyle(spot: NodeSpot, box: NodeBox, shiftY: number, editing: boolean): CardStyle {
-  const fixedH = !editing && (spot.node.h !== null || box.h !== spot.h)
+  const fixedH = spot.node.h !== null || box.h !== spot.h
+  const height = !spot.frameHead && fixedH ? `${String(box.h)}${PX}` : undefined
+  const minHeight = !spot.frameHead && !fixedH && editing ? `${String(box.h)}${PX}` : undefined
   return {
     left: `${String(box.x)}${PX}`,
     top: `${String(box.y)}${PX}`,
     width: `${String(box.w)}${PX}`,
-    height: !spot.frameHead && fixedH ? `${String(box.h)}${PX}` : undefined,
+    height,
+    minHeight,
     translate: shiftY !== 0 ? `0 ${String(shiftY)}${PX}` : undefined,
     '--tag': tagVar(spot.node.tagColor, spot.node.color),
   }

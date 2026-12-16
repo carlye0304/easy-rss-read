@@ -37,6 +37,7 @@ export interface BatchBarProps {
   readonly onFrame: (nodeId: string) => void
   readonly onFocus: (nodeId: string) => void
   readonly onShape: (nodeId: string, shape: NodeShape) => void
+  readonly onBatchCorner: () => void
   readonly onLayer: (nodeId: string, dir: LayerDir) => void
   readonly onEdit: (nodeId: string) => void
 }
@@ -84,6 +85,9 @@ export function BatchBar(props: BatchBarProps): ReactElement | null {
           </button>
         )
       })}
+      <button type="button" aria-label="Toggle corner style" title="批量切换圆角/方角" onClick={props.onBatchCorner}>
+        <Square size={ICON_SIZE} />
+      </button>
       <button type="button" aria-label="Review cards" onClick={props.onCards}>
         <LayersPlusIcon size={ICON_SIZE} />
       </button>
