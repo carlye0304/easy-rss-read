@@ -8,6 +8,8 @@ import {
   Pencil,
   Plus,
   Shapes,
+  Square,
+  Squircle,
   Trash2,
 } from 'lucide-react'
 import { NODE_SHAPE } from '@easy-rss/shared'
@@ -38,8 +40,11 @@ export interface BatchBarProps {
 
 const MIN_PAIR = 2
 const ICON_SIZE = 19
+const TIP_ROUND = '切换圆角'
+const TIP_SHARP = '切换方角'
 const SHAPE_ORDER: readonly NodeShape[] = [
   NODE_SHAPE.CARD,
+  NODE_SHAPE.RECT,
   NODE_SHAPE.PILL,
   NODE_SHAPE.DIAMOND,
   NODE_SHAPE.TEXT,
@@ -126,6 +131,7 @@ function SingleTools(props: SingleToolsProps): ReactElement {
       <button type="button" aria-label="Shape" onClick={() => props.onShape(node.id, _nextShape(node.shape))}>
         <Shapes size={ICON_SIZE} />
       </button>
+      <CornerBtn node={node} onShape={props.onShape} />
       <button type="button" aria-label="Edit" onClick={() => props.onEdit(node.id)}>
         <Pencil size={ICON_SIZE} />
       </button>
@@ -136,6 +142,23 @@ function SingleTools(props: SingleToolsProps): ReactElement {
         <Trash2 size={ICON_SIZE} />
       </button>
     </div>
+  )
+}
+
+function CornerBtn({ node, onShape }: { readonly node: MapNode; readonly onShape: (id: string, shape: NodeShape) => void }): ReactElement | null {
+  if (node.shape !== NODE_SHAPE.CARD && node.shape !== NODE_SHAPE.RECT) {
+    return null
+  }
+  const sharp = node.shape === NODE_SHAPE.RECT
+  return (
+    <button
+      type="button"
+      aria-label="Toggle corner style"
+      title={sharp ? TIP_ROUND : TIP_SHARP}
+      onClick={() => onShape(node.id, sharp ? NODE_SHAPE.CARD : NODE_SHAPE.RECT)}
+    >
+      {sharp ? <Squircle size={ICON_SIZE} /> : <Square size={ICON_SIZE} />}
+    </button>
   )
 }
 

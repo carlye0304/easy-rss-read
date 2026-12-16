@@ -1,6 +1,6 @@
 import type { InkStroke } from '@easy-rss/shared'
 import { paintFx } from '@/components/board/live/boardFx'
-import type { FxState, ShapeDraft } from '@/components/board/live/boardFx'
+import type { EraserRing, FxState, ShapeDraft } from '@/components/board/live/boardFx'
 import { hitRelEdge, paintBase, paintHot } from '@/components/board/live/boardPaint'
 import type { LiveOverride, StaticData, ThemeInk } from '@/components/board/live/boardPaint'
 import {
@@ -33,6 +33,7 @@ const EMPTY_FX: FxState = Object.freeze({
   wire: null,
   shape: null,
   marquee: null,
+  eraser: null,
 })
 const EMPTY_SET: ReadonlySet<string> = new Set()
 const PROP_INK2 = '--ink-2'
@@ -175,6 +176,11 @@ export class BoardScene {
     this._schedule(false, true)
   }
 
+  setEraser(eraser: EraserRing | null): void {
+    this.fx = { ...this.fx, eraser }
+    this._schedule(false, true)
+  }
+
   hitRel(client: Point): RelLine | null {
     const rect = this.host?.getBoundingClientRect()
     if (!rect) {
@@ -249,5 +255,5 @@ export class BoardScene {
 }
 
 function _hasFx(fx: FxState): boolean {
-  return fx.guides.length > 0 || fx.wire !== null || fx.shape !== null || fx.marquee !== null
+  return fx.guides.length > 0 || fx.wire !== null || fx.shape !== null || fx.marquee !== null || fx.eraser !== null
 }

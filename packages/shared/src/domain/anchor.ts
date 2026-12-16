@@ -50,6 +50,7 @@ export type SrsGrade = (typeof SRS_GRADE)[keyof typeof SRS_GRADE]
 
 export const NODE_SHAPE = Object.freeze({
   CARD: 'card',
+  RECT: 'rect',
   PILL: 'pill',
   DIAMOND: 'diamond',
   TEXT: 'text',

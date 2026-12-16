@@ -3,8 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeShape } from '@easy-rss/shared'
 import type { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeBox, Point } from '@/domain/board'
-import { RESIZE_DIR, snapResize } from '@/domain/tree/guides'
-import type { ResizeDir } from '@/domain/tree/guides'
+import { snapCorner } from '@/domain/tree/guides'
 import type { NodeSpot } from '@/domain/tree/layout'
 import { screenToWorld } from '@/domain/tree/viewport'
 import type { Viewport } from '@/domain/tree/viewport'
@@ -29,6 +28,7 @@ interface DrawSess {
   readonly startWld: Point
   readonly others: readonly NodeBox[]
   lastScr: Point
+  lastWld: Point
   shiftKey: boolean
   altKey: boolean
   box: NodeBox
@@ -44,9 +44,9 @@ const KEY_ESC = 'Escape'
 const MIN_DRAG = 4
 const SIZE_MIN = 44
 const SIZE_MAX = 2400
-const CTRL_SEL = 'button, input, textarea, .canvas-dock, .board-tools, .board-zoom'
+const CTRL_SEL = 'button, input, textarea, .canvas-dock, .dock-sub, .board-tools, .board-zoom'
 
-// Figma / Excalidraw 风格拖拽绘形控制器：全部预览与对齐线直绘 Canvas2D FX 层（0 DOM 变更、0 React 重渲染）
+// 起点锁死拖拽绘形：落笔位置始终为固定起始角，四方向拖大小均不偏移，实时绘制预览框
 export function useDrawShape(input: DrawShapeIn): (ev: ReactPointerEvent<HTMLDivElement>) => void {
   const sessRef = useRef<DrawSess | null>(null)
   const inRef = useRef(input)
@@ -67,6 +67,8 @@ export function useDrawShape(input: DrawShapeIn): (ev: ReactPointerEvent<HTMLDiv
     const vp = cur.getVp()
     const startScr: Point = { x: ev.clientX, y: ev.clientY }
     const startWld = screenToWorld(startScr, hostBox, vp)
+    cur.scene.syncSize()
+    cur.scene.setVp(vp)
     sessRef.current = {
       shape: cur.shape,
       pointerId: ev.pointerId,
@@ -76,9 +78,10 @@ export function useDrawShape(input: DrawShapeIn): (ev: ReactPointerEvent<HTMLDiv
       startWld,
       others: _allBoxes(cur.spots),
       lastScr: startScr,
+      lastWld: startWld,
       shiftKey: ev.shiftKey,
       altKey: ev.altKey,
-      box: { x: startWld.x, y: startWld.y, w: 0, h: 0 },
+      box: { x: Math.round(startWld.x), y: Math.round(startWld.y), w: 1, h: 1 },
       moved: false,
       rafId: 0,
     }
@@ -136,13 +139,14 @@ function _queueDraw(sess: DrawSess | null, input: DrawShapeIn, ev: PointerEvent)
 }
 
 function _paintDraw(sess: DrawSess, input: DrawShapeIn): void {
-  const curWld = screenToWorld(sess.lastScr, sess.hostBox, sess.vp)
-  const raw = _makeBox(sess.startWld, curWld, sess.shiftKey)
-  const dir = _dirOf(sess.startWld, curWld)
-  const snapped = snapResize(raw, dir, sess.others, sess.vp.scale || 1, sess.altKey)
+  const rawPt = screenToWorld(sess.lastScr, sess.hostBox, sess.vp)
+  const curPt = _limitPt(sess.startWld, rawPt, sess.shiftKey)
+  sess.lastWld = curPt
+  const snapped = snapCorner(sess.startWld, curPt, sess.others, sess.vp.scale || 1, sess.altKey)
   sess.box = snapped.box
   input.scene.setShape({ shape: sess.shape, box: snapped.box })
   input.scene.setGuides(snapped.guides)
+  input.scene.flushNow()
 }
 
 function _endDraw(
@@ -165,16 +169,11 @@ function _endDraw(
   sessRef.current = null
   input.scene.setShape(null)
   input.scene.setGuides([])
+  input.scene.flushNow()
   if (cancelled || !sess.moved) {
     return
   }
-  const finalBox: NodeBox = {
-    x: Math.round(sess.box.x),
-    y: Math.round(sess.box.y),
-    w: _clamp(sess.box.w, SIZE_MIN, SIZE_MAX),
-    h: _clamp(sess.box.h, SIZE_MIN, SIZE_MAX),
-  }
-  input.onCommit(sess.shape, finalBox)
+  input.onCommit(sess.shape, _anchorMin(sess.startWld, sess.lastWld, sess.box))
   if (!input.locked) {
     input.onResetTool()
   }
@@ -188,30 +187,30 @@ function _abortDraw(sessRef: { current: DrawSess | null }, input: DrawShapeIn): 
   sessRef.current = null
   input.scene.setShape(null)
   input.scene.setGuides([])
+  input.scene.flushNow()
   input.onResetTool()
 }
 
-function _makeBox(start: Point, cur: Point, square: boolean): NodeBox {
-  let dx = cur.x - start.x
-  let dy = cur.y - start.y
+function _limitPt(start: Point, cur: Point, square: boolean): Point {
+  let dx = Math.max(-SIZE_MAX, Math.min(SIZE_MAX, cur.x - start.x))
+  let dy = Math.max(-SIZE_MAX, Math.min(SIZE_MAX, cur.y - start.y))
   if (square) {
-    const side = Math.max(Math.abs(dx), Math.abs(dy))
+    const side = Math.min(SIZE_MAX, Math.max(Math.abs(dx), Math.abs(dy)))
     dx = dx < 0 ? -side : side
     dy = dy < 0 ? -side : side
   }
-  return {
-    x: dx < 0 ? start.x + dx : start.x,
-    y: dy < 0 ? start.y + dy : start.y,
-    w: _clamp(Math.abs(dx), 1, SIZE_MAX),
-    h: _clamp(Math.abs(dy), 1, SIZE_MAX),
-  }
+  return { x: start.x + dx, y: start.y + dy }
 }
 
-function _dirOf(start: Point, cur: Point): ResizeDir {
-  if (cur.x < start.x) {
-    return cur.y < start.y ? RESIZE_DIR.NW : RESIZE_DIR.SW
-  }
-  return cur.y < start.y ? RESIZE_DIR.NE : RESIZE_DIR.SE
+// 最小尺寸保底时仍从起始点向外延伸，保证落笔角永不漂移
+function _anchorMin(start: Point, end: Point, box: NodeBox): NodeBox {
+  const sx = Math.round(start.x)
+  const sy = Math.round(start.y)
+  const w = _clamp(box.w, SIZE_MIN, SIZE_MAX)
+  const h = _clamp(box.h, SIZE_MIN, SIZE_MAX)
+  const x = end.x < start.x ? sx - w : sx
+  const y = end.y < start.y ? sy - h : sy
+  return { x, y, w, h }
 }
 
 function _allBoxes(spots: ReadonlyMap<string, NodeSpot>): NodeBox[] {

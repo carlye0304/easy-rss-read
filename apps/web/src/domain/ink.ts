@@ -17,6 +17,17 @@ export const INK_COLORS: readonly string[] = Object.freeze([
   '#3B82F6',
 ])
 
+export const PEN_WIDTHS: readonly number[] = Object.freeze([1.8, 3.2, 5.6])
+export const MARKER_WIDTHS: readonly number[] = Object.freeze([10, 16, 24])
+export const ERASER_SIZES: readonly number[] = Object.freeze([10, 22, 40])
+
+export const CORNER_KIND = Object.freeze({
+  ROUND: 'round',
+  SHARP: 'sharp',
+} as const)
+
+export type CornerKind = (typeof CORNER_KIND)[keyof typeof CORNER_KIND]
+
 const PEN_TYPE = 'pen'
 const MIN_PRESSURE = 0.2
 const MAX_PRESSURE = 1
@@ -128,8 +139,13 @@ export function simplifyPts(points: readonly StrokePt[], minDist: number): Strok
   return out
 }
 
-export function hitsStroke(points: readonly StrokePt[], pt: Point, width: number): boolean {
-  const limit = Math.max(HIT_PAD, width * HALF + HIT_PAD)
+export function hitsStroke(
+  points: readonly StrokePt[],
+  pt: Point,
+  width: number,
+  pad = HIT_PAD,
+): boolean {
+  const limit = Math.max(pad, width * HALF + pad)
   for (let idx = 0; idx < points.length; idx += 1) {
     const cur = points[idx]
     if (!cur) {

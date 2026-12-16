@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GUIDE_AXIS, GUIDE_KIND, RESIZE_DIR, snapMove, snapResize } from '@/domain/tree/guides'
+import { GUIDE_AXIS, GUIDE_KIND, RESIZE_DIR, snapCorner, snapMove, snapResize } from '@/domain/tree/guides'
 
 describe('draw.io smart alignment guides', () => {
   it('snaps center-to-center across multiple blocks and merges co-linear span', () => {
@@ -32,5 +32,18 @@ describe('draw.io smart alignment guides', () => {
     const resized = snapResize({ x: 100, y: 180, w: 197, h: 70 }, RESIZE_DIR.SE, others, 1)
     expect(resized.box.w).toBe(200)
     expect(resized.guides.some((g) => g.axis === GUIDE_AXIS.X && g.pos === 300)).toBe(true)
+  })
+
+  it('keeps mouse-down start corner completely fixed across all 4 drag quadrants', () => {
+    const start = { x: 300, y: 300 }
+    const others = [{ x: 100, y: 100, w: 120, h: 80 }]
+    // Drag NW only 20px left and 15px up -> right/bottom MUST remain pinned at (300, 300)
+    const nw = snapCorner(start, { x: 280, y: 285 }, others, 1)
+    expect(nw.box).toEqual({ x: 280, y: 285, w: 20, h: 15 })
+    expect(nw.box.x + nw.box.w).toBe(300)
+    expect(nw.box.y + nw.box.h).toBe(300)
+    // Drag SE 18px right and 12px down -> top-left MUST remain pinned at (300, 300)
+    const se = snapCorner(start, { x: 318, y: 312 }, others, 1)
+    expect(se.box).toEqual({ x: 300, y: 300, w: 18, h: 12 })
   })
 })

@@ -57,6 +57,8 @@ const CLS_CANVAS_PAN = 'board-canvas is-panning'
 const KEY_ESC = 'Escape'
 const LBL_MAX = 40
 const TOOL_SHAPE = 'shape'
+const EV_RESIZE = 'resize'
+const EV_FS = 'fullscreenchange'
 
 export function MapStage(props: MapStageProps): ReactElement {
   const [editRel, setEditRel] = useState<RelLine | null>(null)
@@ -111,6 +113,16 @@ function _useSceneSync(
   useEffect(() => {
     scene.syncSize()
   }, [scene, canvasW, canvasH])
+
+  useEffect(() => {
+    const sync = (): void => { scene.syncSize() }
+    window.addEventListener(EV_RESIZE, sync)
+    document.addEventListener(EV_FS, sync)
+    return () => {
+      window.removeEventListener(EV_RESIZE, sync)
+      document.removeEventListener(EV_FS, sync)
+    }
+  }, [scene])
 
   useEffect(() => {
     scene.setStatic(layout.spots, layout.edges, relEdges)

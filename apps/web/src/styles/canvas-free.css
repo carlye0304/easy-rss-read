@@ -9,10 +9,14 @@
   background-size: 24px 24px;
 }
 
-.board-sheet[data-style='blueprint'] .board-node:not([data-shape='pill']):not([data-shape='diamond']):not([data-shape='text']) {
+.board-sheet[data-style='blueprint'] .board-node:not([data-shape='rect']):not([data-shape='pill']):not([data-shape='diamond']):not([data-shape='text']) {
   border-radius: 6px;
   border-color: color-mix(in srgb, var(--ink-1) 22%, transparent);
   box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+}
+
+.board-node[data-shape='rect'] {
+  border-radius: 2px;
 }
 
 .board-sheet[data-style='blueprint'] .board-node[data-shape='pill'] {
@@ -219,13 +223,23 @@
   box-shadow: 0 4px 14px rgba(30, 26, 20, .1);
 }
 
-/* 6. 极简悬浮画布形状 + 压感画笔工具条 */
-.canvas-dock {
+/* 6. 极简悬浮画布形状 + 压感画笔工具条与二级参数小胶囊 */
+.canvas-dock-wrap {
   position: absolute;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-tools);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  transition: top var(--t2) var(--ease-out), opacity var(--t2);
+}
+
+.canvas-dock {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -234,6 +248,34 @@
   border: 1px solid var(--edge);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+}
+
+.dock-sub {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: var(--round);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+}
+
+.dock-size-dot {
+  display: block;
+  width: var(--sz, 8px);
+  height: var(--sz, 8px);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dock-size-ring {
+  display: block;
+  width: var(--sz, 12px);
+  height: var(--sz, 12px);
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
 }
 
 .dock-btn {
@@ -277,7 +319,7 @@
   border-radius: 50%;
 }
 
-/* 7. 全屏双栏沉浸学习：默认隐去画布顶部与底部工具条，悬停边缘按需浮现 */
+/* 7. 全屏双栏沉浸学习：主绘图工具条常驻顶中（随时一键取用），仅隐去次级标题栏按需浮现 */
 .shell[data-focus-mode] .board-sheet .board-tools {
   position: absolute;
   top: 0;
@@ -290,20 +332,24 @@
   transition: opacity var(--t2), transform var(--t2) var(--ease-out), top var(--t2) var(--ease-out);
 }
 
-.shell[data-focus-mode] .board-sheet .canvas-dock {
-  top: auto;
-  bottom: 18px;
-  opacity: 0;
-  transform: translate(-50%, 14px);
-  pointer-events: none;
-  transition: opacity var(--t2), transform var(--t2) var(--ease-out);
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap {
+  top: 12px;
+  opacity: .76;
+}
+
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap:hover,
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap[data-active] {
+  opacity: 1;
 }
 
 .shell[data-focus-mode] .board-sheet .board-zoom {
-  opacity: 0;
-  transform: translateY(10px);
-  pointer-events: none;
-  transition: opacity var(--t2), transform var(--t2) var(--ease-out);
+  opacity: .42;
+  transition: opacity var(--t2);
+}
+
+.shell[data-focus-mode] .board-sheet .board-zoom:hover,
+.shell[data-focus-mode] .board-sheet[data-edge-bot] .board-zoom {
+  opacity: 1;
 }
 
 .shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .board-tools {
@@ -317,17 +363,12 @@
   pointer-events: auto;
 }
 
-.shell[data-focus-mode] .board-sheet[data-edge-bot] .canvas-dock,
-.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .canvas-dock {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  pointer-events: auto;
+.shell[data-focus-mode] .board-sheet[data-edge-top] .canvas-dock-wrap {
+  top: 56px;
 }
 
-.shell[data-focus-mode] .board-sheet[data-edge-bot] .board-zoom {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .canvas-dock-wrap {
+  top: calc(var(--bar) + 52px);
 }
 
 .dock-swatch {

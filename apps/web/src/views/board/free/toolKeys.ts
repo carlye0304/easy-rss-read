@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NODE_SHAPE } from '@easy-rss/shared'
 import type { NodeShape } from '@easy-rss/shared'
-import { DRAW_MODE, inkStore, setDrawMode, setShapeTool } from '@/store/canvas/ink-store'
+import { CORNER_KIND, DRAW_MODE, inkStore, setDrawMode, setShapeTool } from '@/store/canvas/ink-store'
 import type { DrawMode } from '@/store/canvas/ink-store'
 
 const EV_KEY = 'keydown'
@@ -60,7 +60,10 @@ function _pickTool(ev: KeyboardEvent): void {
   const shape = SHAPE_KEYS.get(lower)
   if (shape) {
     ev.preventDefault()
-    setShapeTool(shape)
+    const picked = shape === NODE_SHAPE.CARD && inkStore.get().corner === CORNER_KIND.SHARP
+      ? NODE_SHAPE.RECT
+      : shape
+    setShapeTool(picked)
     return
   }
   const mode = MODE_KEYS.get(lower)

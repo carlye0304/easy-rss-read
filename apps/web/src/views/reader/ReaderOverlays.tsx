@@ -72,6 +72,9 @@ export function ArticleInkHost({
       strokes={strokes}
       mode={ink.mode}
       color={ink.color}
+      penW={ink.penW}
+      markerW={ink.markerW}
+      eraserR={ink.eraserR}
       toLocal={(client, rect) => ({ x: client.x - rect.left, y: client.y - rect.top })}
       onSave={(tool, pts) => { void saveInkStroke(INK_SCOPE.ARTICLE, articleId, tool, pts) }}
       onErase={(ids) => { void eraseInkBatch(INK_SCOPE.ARTICLE, articleId, ids) }}

@@ -1,4 +1,4 @@
-import type { NodeBox } from '@/domain/board'
+import type { NodeBox, Point } from '@/domain/board'
 
 export const GUIDE_AXIS = Object.freeze({ X: 'x', Y: 'y' } as const)
 export type GuideAxis = (typeof GUIDE_AXIS)[keyof typeof GUIDE_AXIS]
@@ -81,6 +81,29 @@ export function snapResize(
   const bx = _bestResizeAxis(clamped, dir, others, GUIDE_AXIS.X, tol)
   const by = _bestResizeAxis(clamped, dir, others, GUIDE_AXIS.Y, tol)
   const next = _applyResize(clamped, dir, bx, by)
+  return { box: next, guides: _buildGuides(next, bx, by) }
+}
+
+// 拖拽绘形专用吸附：起始点 start 绝对锁死不动，只吸附跟随鼠标的活动角 cur
+export function snapCorner(
+  start: Point,
+  cur: Point,
+  others: readonly NodeBox[],
+  scale: number,
+  bypass = false,
+): SnapOut {
+  const raw = _spanBox(start, cur)
+  if (bypass || others.length === 0) {
+    return { box: raw, guides: [] }
+  }
+  const tol = _tolerance(scale)
+  const bx = _bestCorner(raw, cur.x, others, GUIDE_AXIS.X, tol)
+  const by = _bestCorner(raw, cur.y, others, GUIDE_AXIS.Y, tol)
+  const endPt: Point = {
+    x: bx ? Math.round(cur.x + bx.delta) : cur.x,
+    y: by ? Math.round(cur.y + by.delta) : cur.y,
+  }
+  const next = _spanBox(start, endPt)
   return { box: next, guides: _buildGuides(next, bx, by) }
 }
 
@@ -238,9 +261,7 @@ function _marks(box: NodeBox, axis: GuideAxis): { readonly val: number; readonly
 }
 
 function _perpDist(a: NodeBox, b: NodeBox, axis: GuideAxis): number {
-  return axis === GUIDE_AXIS.X
-    ? Math.abs(a.y + a.h * HALF - (b.y + b.h * HALF))
-    : Math.abs(a.x + a.w * HALF - (b.x + b.w * HALF))
+  return axis === GUIDE_AXIS.X ? Math.abs(a.y + a.h * HALF - (b.y + b.h * HALF)) : Math.abs(a.x + a.w * HALF - (b.x + b.w * HALF))
 }
 
 function _perpSpan(box: NodeBox, axis: GuideAxis): { readonly from: number; readonly to: number } {
@@ -249,6 +270,27 @@ function _perpSpan(box: NodeBox, axis: GuideAxis): { readonly from: number; read
 
 function _clampSize(box: NodeBox): NodeBox {
   return { x: box.x, y: box.y, w: Math.max(MIN_W, box.w), h: Math.max(MIN_H, box.h) }
+}
+
+function _bestCorner(
+  box: NodeBox,
+  src: number,
+  others: readonly NodeBox[],
+  axis: GuideAxis,
+  tol: number,
+): AxisBest | null {
+  let best: AxisBest | null = null
+  for (const target of others) {
+    const pairs = _marks(target, axis).map((m): AnchorPair => ({ src, dst: m.val, kind: GUIDE_KIND.EDGE }))
+    best = _pickBetter(best, _evalRaw(box, target, pairs, axis, tol))
+  }
+  return best ? _mergeColinear(best, box, others, axis) : null
+}
+
+function _spanBox(a: Point, b: Point): NodeBox {
+  const x = Math.round(Math.min(a.x, b.x))
+  const y = Math.round(Math.min(a.y, b.y))
+  return { x, y, w: Math.max(1, Math.round(Math.abs(b.x - a.x))), h: Math.max(1, Math.round(Math.abs(b.y - a.y))) }
 }
 
 function _pickBetter(cur: AxisBest | null, next: AxisBest | null): AxisBest | null {

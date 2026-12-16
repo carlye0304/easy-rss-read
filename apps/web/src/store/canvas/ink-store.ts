@@ -1,30 +1,39 @@
-import { INK_TOOL } from '@easy-rss/shared'
+import { INK_TOOL, NODE_SHAPE } from '@easy-rss/shared'
 import type { InkScope, InkStroke, NodeShape, StrokePt } from '@easy-rss/shared'
 import { dropInk, fetchInk, postInk } from '@/api/boards'
-import { DRAW_MODE, INK_COLORS } from '@/domain/ink'
-import type { DrawMode } from '@/domain/ink'
+import { CORNER_KIND, DRAW_MODE, INK_COLORS } from '@/domain/ink'
+import type { CornerKind, DrawMode } from '@/domain/ink'
 import { createStore, useStore } from '@/store/core'
 
-export { DRAW_MODE, INK_COLORS }
-export type { DrawMode }
+export { CORNER_KIND, DRAW_MODE, INK_COLORS }
+export type { CornerKind, DrawMode }
 
 export interface InkSnap {
   readonly mode: DrawMode
   readonly shape: NodeShape | null
+  readonly corner: CornerKind
   readonly locked: boolean
   readonly color: string
+  readonly penW: number
+  readonly markerW: number
+  readonly eraserR: number
   readonly buckets: Readonly<Record<string, readonly InkStroke[]>>
 }
 
-const PEN_W = 2.8
-const MARKER_W = 14
+const DEF_PEN_W = 3.2
+const DEF_MARKER_W = 16
+const DEF_ERASER_R = 22
 const KEY_SEP = ':'
 
 export const inkStore = createStore<InkSnap>({
   mode: DRAW_MODE.SELECT,
   shape: null,
-  locked: false,
+  corner: CORNER_KIND.ROUND,
+  locked: true,
   color: INK_COLORS[2] ?? '#E05A3F',
+  penW: DEF_PEN_W,
+  markerW: DEF_MARKER_W,
+  eraserR: DEF_ERASER_R,
   buckets: {},
 })
 
@@ -37,7 +46,19 @@ export function setDrawMode(mode: DrawMode): void {
 }
 
 export function setShapeTool(shape: NodeShape | null): void {
+  if (shape === NODE_SHAPE.CARD || shape === NODE_SHAPE.RECT) {
+    const corner = shape === NODE_SHAPE.RECT ? CORNER_KIND.SHARP : CORNER_KIND.ROUND
+    inkStore.set({ shape, corner, mode: DRAW_MODE.SELECT })
+    return
+  }
   inkStore.set({ shape, mode: DRAW_MODE.SELECT })
+}
+
+export function setCornerKind(corner: CornerKind): void {
+  const cur = inkStore.get().shape
+  const isBox = cur === NODE_SHAPE.CARD || cur === NODE_SHAPE.RECT
+  const boxShape = corner === CORNER_KIND.SHARP ? NODE_SHAPE.RECT : NODE_SHAPE.CARD
+  inkStore.set({ corner, shape: isBox ? boxShape : cur })
 }
 
 export function toggleLock(): void {
@@ -46,6 +67,18 @@ export function toggleLock(): void {
 
 export function setInkColor(color: string): void {
   inkStore.set({ color })
+}
+
+export function setPenWidth(penW: number): void {
+  inkStore.set({ penW })
+}
+
+export function setMarkerWidth(markerW: number): void {
+  inkStore.set({ markerW })
+}
+
+export function setEraserSize(eraserR: number): void {
+  inkStore.set({ eraserR })
 }
 
 export function inkKey(scope: InkScope, scopeId: string): string {
@@ -71,7 +104,7 @@ export async function saveInkStroke(
     return
   }
   const snap = inkStore.get()
-  const width = tool === INK_TOOL.MARKER ? MARKER_W : PEN_W
+  const width = tool === INK_TOOL.MARKER ? snap.markerW : snap.penW
   const tempId = `tmp-${String(Date.now())}`
   const local: InkStroke = {
     id: tempId,

@@ -7,8 +7,12 @@ export interface PaintCtx {
   readonly dpr: number
 }
 
-const PEN_W = 2.8
-const MARKER_W = 14
+export interface SegStyle {
+  readonly tool: InkTool
+  readonly color: string
+  readonly width: number
+}
+
 const MIN_PEN_W = 1
 const PT_P = 2
 const HALF = 0.5
@@ -78,14 +82,13 @@ export function paintSeg(
   ctx: CanvasRenderingContext2D,
   prev: StrokePt | null,
   cur: StrokePt,
-  tool: InkTool,
-  color: string,
+  style: SegStyle,
 ): void {
-  const width = tool === INK_TOOL.MARKER
-    ? MARKER_W
-    : Math.max(MIN_PEN_W, PEN_W * cur[PT_P])
-  ctx.strokeStyle = color
-  ctx.fillStyle = color
+  const width = style.tool === INK_TOOL.MARKER
+    ? style.width
+    : Math.max(MIN_PEN_W, style.width * cur[PT_P])
+  ctx.strokeStyle = style.color
+  ctx.fillStyle = style.color
   if (!prev) {
     ctx.beginPath()
     ctx.arc(cur[0], cur[1], width * HALF, 0, TWO_PI)

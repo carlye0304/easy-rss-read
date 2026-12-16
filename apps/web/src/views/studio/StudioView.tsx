@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent, ReactElement, ReactNode, RefObject } from 'react'
-import { Minimize2 } from 'lucide-react'
+import { Minimize2, PanelRight } from 'lucide-react'
 import { ArtPicker } from '@/components/studio/ArtPicker'
 import { SplitGutter } from '@/components/studio/SplitGutter'
 import { StudioHeader } from '@/components/studio/StudioHeader'
@@ -31,7 +31,7 @@ const DRAG_TAP_PX = 5
 const DETENT_FULL = 'full'
 const DETENT_HALF = 'half'
 const DETENT_PEEK = 'peek'
-const REVEAL_Y_PX = 18
+const REVEAL_Y_PX = 28
 const KEEP_Y_PX = 160
 
 export function StudioView({
@@ -54,7 +54,7 @@ export function StudioView({
       onPointerMove={bar.onMove}
     >
       <StudioTop model={model} />
-      {focus && !bar.showTop ? <FocusExitBtn /> : null}
+      {focus && !bar.showTop ? <FocusControls mapOpen={studioAct.isMapOpen(model.app.side)} /> : null}
       {model.pickerOpen ? (
         <ArtPicker
           articles={model.feeds.articles}
@@ -79,17 +79,16 @@ export function StudioView({
   )
 }
 
-function FocusExitBtn(): ReactElement {
+function FocusControls({ mapOpen }: { readonly mapOpen: boolean }): ReactElement {
   return (
-    <button
-      type="button"
-      className="focus-exit"
-      aria-label="Exit immersive focus"
-      title="Esc / F"
-      onClick={studioAct.exitFocus}
-    >
-      <Minimize2 size={16} strokeWidth={1.75} aria-hidden="true" />
-    </button>
+    <div className="focus-controls" role="toolbar" aria-label="Immersive controls">
+      <button type="button" className="focus-btn" aria-label="Mind map" aria-pressed={mapOpen} title="Mind map" onClick={studioAct.toggleMap}>
+        <PanelRight size={16} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      <button type="button" className="focus-btn" aria-label="Exit immersive focus" title="Esc / F" onClick={studioAct.exitFocus}>
+        <Minimize2 size={16} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </div>
   )
 }
 

@@ -13,8 +13,12 @@ import {
   inkKey,
   loadInk,
   saveInkStroke,
+  setCornerKind,
   setDrawMode,
+  setEraserSize,
   setInkColor,
+  setMarkerWidth,
+  setPenWidth,
   setShapeTool,
   toggleLock,
   undoLastInk,
@@ -27,12 +31,20 @@ export function CanvasDockHost({ boardId }: { readonly boardId: string }): React
     <CanvasDock
       mode={ink.mode}
       shape={ink.shape}
+      corner={ink.corner}
       locked={ink.locked}
       color={ink.color}
+      penW={ink.penW}
+      markerW={ink.markerW}
+      eraserR={ink.eraserR}
       onMode={setDrawMode}
       onShape={setShapeTool}
+      onCorner={setCornerKind}
       onLock={toggleLock}
       onColor={setInkColor}
+      onPenW={setPenWidth}
+      onMarkerW={setMarkerWidth}
+      onEraserR={setEraserSize}
       onUndoInk={() => { if (boardId) { void undoLastInk(INK_SCOPE.BOARD, boardId) } }}
     />
   )
@@ -61,6 +73,7 @@ export function BoardInkHost({
       hostRef={canvasRef}
       liveCanvasRef={liveInkRef}
       scene={scene}
+      getScale={() => getVp().scale || 1}
       toLocal={(client, rect) => (
         screenToWorld(client, { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, getVp())
       )}
@@ -74,6 +87,7 @@ function ScopedInk({
   hostRef,
   liveCanvasRef,
   scene,
+  getScale,
   toLocal,
 }: {
   readonly scope: InkScope
@@ -81,6 +95,7 @@ function ScopedInk({
   readonly hostRef: RefObject<HTMLElement | null>
   readonly liveCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly scene: BoardScene
+  readonly getScale: () => number
   readonly toLocal: (client: Point, hostRect: DOMRect) => Point
 }): ReactElement {
   const ink = useInk()
@@ -96,14 +111,19 @@ function ScopedInk({
     <InkLayer
       mode={ink.mode}
       color={ink.color}
+      penW={ink.penW}
+      markerW={ink.markerW}
+      eraserR={ink.eraserR}
       strokes={strokes}
       hostRef={hostRef}
       liveCanvasRef={liveCanvasRef}
+      getScale={getScale}
       toLocal={toLocal}
       worldSpace
       hideSvg
       disabled={ink.shape !== null}
       onHideIds={(hidden) => { scene.setHiddenInk(hidden) }}
+      onEraserRing={(ring) => { scene.setEraser(ring) }}
       onSave={(tool, pts) => { void saveInkStroke(scope, scopeId, tool, pts) }}
       onErase={(ids) => { void eraseInkBatch(scope, scopeId, ids) }}
     />

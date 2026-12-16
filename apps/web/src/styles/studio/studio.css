@@ -41,29 +41,43 @@
   opacity: 1;
 }
 
-.focus-exit {
+.focus-controls {
   position: fixed;
-  top: calc(14px + var(--safe-t));
-  right: 16px;
-  z-index: var(--z-tools);
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
-  min-height: 34px;
-  border-radius: 50%;
+  top: calc(12px + var(--safe-t));
+  right: 14px;
+  z-index: var(--z-pop);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--round);
   border: var(--line);
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(12px);
-  color: var(--ink-2);
-  opacity: .34;
-  transition: opacity var(--t1), color var(--t1), background-color var(--t1);
+  opacity: .56;
+  transition: opacity var(--t1), background-color var(--t1);
 }
 
-.focus-exit:hover,
-.focus-exit:focus-visible {
+.focus-controls:hover,
+.focus-controls:focus-within {
   opacity: 1;
-  color: var(--ink-1);
   background: var(--surface);
+}
+
+.focus-btn {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition: color var(--t1), background-color var(--t1);
+}
+
+.focus-btn:hover,
+.focus-btn[aria-pressed='true'] {
+  color: var(--ink-1);
+  background: var(--surface-2);
 }
 
 .studio-brand {
