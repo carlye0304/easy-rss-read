@@ -2,7 +2,6 @@ import { useMemo, useRef } from 'react'
 import type { MouseEvent, ReactElement } from 'react'
 import type { Sentence, WordMark } from '@easy-rss/shared'
 import { LayersPlus, NetworkPlus } from '@/components/chrome/Glyphs'
-import type { RailTarget } from '@/components/reader/SentRail'
 import { SWIPE_COMMIT, SWIPE_SHOW, useSentSwipe } from '@/components/reader/useSentSwipe'
 import { boardWash } from '@/domain/theme'
 import { splitWords, wordClass } from '@/domain/words'
@@ -33,17 +32,14 @@ export interface SentenceSpanProps {
   readonly boardColor: string | null
   readonly pinned: string | undefined
   readonly phraseChunk?: boolean
-  readonly onHover: (target: RailTarget | null) => void
-  readonly onWord: (tap: WordTap) => void
+  readonly onSentHover: (sid: string | null) => void
+  readonly onWordHover: (tap: WordTap | null) => void
   readonly onLocate: (nodeId: string) => void
   readonly onUnpin: (pid: string, sid: string, text: string) => void
   readonly onCard: (sid: string) => void
   readonly onExcerpt: (pid: string, sid: string) => void
 }
 
-const RAIL_GAP = 50
-const RAIL_MIN_X = 4
-const COL_SEL = '.article-col'
 const PROP_HL = '--hl'
 const DIR_RIGHT = 'right'
 const DIR_LEFT = 'left'
@@ -68,14 +64,14 @@ export function SentenceSpan(props: SentenceSpanProps): ReactElement {
       className="sentence"
       {...attrs}
       style={_sentStyle(props.boardColor, swipe.dx)}
-      onMouseEnter={() => { _emitHover(spanRef.current, props) }}
+      onMouseEnter={() => { props.onSentHover(props.sent.sid) }}
       onClick={(ev) => { _onSpanTap(ev, props, swipe.swipedRef) }}
       onPointerDown={swipe.onDown}
       onPointerMove={swipe.onMove}
       onPointerUp={swipe.onEnd}
       onPointerCancel={swipe.onCancel}
     >
-      <SentInner props={props} pieces={pieces} dx={swipe.dx} swipedRef={swipe.swipedRef} />
+      <SentInner props={props} pieces={pieces} dx={swipe.dx} />
     </span>
   )
 }
@@ -97,12 +93,10 @@ function SentInner({
   props,
   pieces,
   dx,
-  swipedRef,
 }: {
   readonly props: SentenceSpanProps
   readonly pieces: ReturnType<typeof splitWords>
   readonly dx: number
-  readonly swipedRef: { current: boolean }
 }): ReactElement {
   return (
     <>
@@ -117,12 +111,8 @@ function SentInner({
           phrase={Boolean(piece.phrase)}
           marks={props.marks}
           active={props.inScope && piece.lower === props.activeWord}
-          onTap={(ev, raw, marked) => {
-            _tapPiece(ev, raw, marked, props, swipedRef)
-          }}
-          onDbl={(ev, raw) => {
-            _fireWord(ev, raw, props)
-          }}
+          onEnter={(ev, raw) => { _hoverWord(ev, raw, props) }}
+          onLeave={() => { props.onWordHover(null) }}
         />
       ))}
       {props.pinned ? (
@@ -150,11 +140,11 @@ interface PieceProps {
   readonly phrase: boolean
   readonly marks: ReadonlyMap<string, WordMark>
   readonly active: boolean
-  readonly onTap: (ev: MouseEvent<HTMLSpanElement>, word: string, marked: boolean) => void
-  readonly onDbl: (ev: MouseEvent<HTMLSpanElement>, word: string) => void
+  readonly onEnter: (ev: MouseEvent<HTMLSpanElement>, word: string) => void
+  readonly onLeave: () => void
 }
 
-function PieceNode({ text, lower, phrase, marks, active, onTap, onDbl }: PieceProps): ReactElement {
+function PieceNode({ text, lower, phrase, marks, active, onEnter, onLeave }: PieceProps): ReactElement {
   if (!lower) {
     return <>{text}</>
   }
@@ -166,8 +156,8 @@ function PieceNode({ text, lower, phrase, marks, active, onTap, onDbl }: PiecePr
       data-phrase={phrase || undefined}
       data-state={state || undefined}
       data-active={active || undefined}
-      onClick={(ev) => { onTap(ev, text, Boolean(state) || active) }}
-      onDoubleClick={(ev) => { onDbl(ev, text) }}
+      onMouseEnter={(ev) => { onEnter(ev, text) }}
+      onMouseLeave={onLeave}
     >
       {text}
     </span>
@@ -212,45 +202,6 @@ function _onSpanTap(
   props.onLocate(props.nodeId)
 }
 
-function _tapPiece(
-  ev: MouseEvent<HTMLSpanElement>,
-  raw: string,
-  marked: boolean,
-  props: SentenceSpanProps,
-  swipedRef: { current: boolean },
-): void {
-  if (swipedRef.current) {
-    swipedRef.current = false
-    return
-  }
-  // 已荧光高亮的句子单击优先定位右侧节点；按住 Alt、双击或点已标下划线的生词仍可查词
-  if (props.nodeId && !ev.altKey && !marked && !props.inScope) {
-    if (_hasSelection()) {
-      return
-    }
-    ev.stopPropagation()
-    props.onLocate(props.nodeId)
-    return
-  }
-  _fireWord(ev, raw, props)
-}
-
-function _emitHover(el: HTMLSpanElement | null, props: SentenceSpanProps): void {
-  const rect = el?.getBoundingClientRect()
-  if (!rect) {
-    return
-  }
-  const col = el?.closest(COL_SEL)?.getBoundingClientRect()
-  const anchorX = col ? col.left : rect.left
-  props.onHover({
-    pid: props.pid,
-    sid: props.sent.sid,
-    text: props.sent.text,
-    top: rect.top,
-    left: Math.max(RAIL_MIN_X, anchorX - RAIL_GAP),
-  })
-}
-
 function _sentStyle(
   boardColor: string | null,
   dx: number,
@@ -272,17 +223,13 @@ function _hasSelection(): boolean {
   return Boolean(window.getSelection()?.toString().trim())
 }
 
-function _fireWord(
+function _hoverWord(
   ev: MouseEvent<HTMLSpanElement>,
   word: string,
   props: SentenceSpanProps,
 ): void {
-  if (_hasSelection()) {
-    return
-  }
-  ev.stopPropagation()
   const rect = ev.currentTarget.getBoundingClientRect()
-  props.onWord({
+  props.onWordHover({
     word,
     sid: props.sent.sid,
     pid: props.pid,

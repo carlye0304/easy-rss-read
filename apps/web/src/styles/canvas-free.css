@@ -368,15 +368,21 @@
   z-index: 6;
 }
 
+.board-canvas:has(.ink-flag[data-draw]),
 .board-canvas:has(.ink-layer[data-draw]),
 .article-col:has(.ink-layer[data-draw]) {
   cursor: crosshair;
   touch-action: pan-x pan-y pinch-zoom;
 }
 
+.board-canvas:has(.ink-flag[data-mode='eraser']),
 .board-canvas:has(.ink-layer[data-mode='eraser']),
 .article-col:has(.ink-layer[data-mode='eraser']) {
   cursor: cell;
+}
+
+.ink-flag {
+  display: none;
 }
 
 .ink-pen {

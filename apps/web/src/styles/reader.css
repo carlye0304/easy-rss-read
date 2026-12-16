@@ -261,38 +261,14 @@
 }
 
 .word {
-  cursor: pointer;
-  text-underline-offset: .24em;
-  text-decoration-skip-ink: auto;
+  cursor: text;
   border-radius: 3px;
   transition: background-color .14s;
-}
-
-.word[data-phrase]:not([data-state]) {
-  text-decoration: underline dotted color-mix(in srgb, var(--ink-3) 34%, transparent) 1px;
-}
-
-.word[data-state="looked"] {
-  text-decoration: underline dotted color-mix(in srgb, var(--ink-3) 72%, transparent) 1px;
-}
-
-.word[data-state="learning"] {
-  text-decoration: underline solid color-mix(in srgb, var(--accent) 48%, transparent) 1.5px;
-}
-
-.word[data-state="due"] {
-  text-decoration: underline solid color-mix(in srgb, var(--accent) 88%, transparent) 2px;
 }
 
 .word[data-active] {
   color: var(--accent);
   background: var(--accent-soft);
-}
-
-@media (hover: hover) {
-  .word:not([data-state]):hover {
-    text-decoration: underline solid color-mix(in srgb, var(--ink-1) 20%, transparent) 1px;
-  }
 }
 
 .para-trans,

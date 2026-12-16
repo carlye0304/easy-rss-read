@@ -1,28 +1,29 @@
-import { useMemo, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeShape } from '@easy-rss/shared'
-import type { LiveRefs } from '@/components/board/live/LiveOverlay'
+import { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeSpot } from '@/domain/tree/layout'
 import type { Viewport } from '@/domain/tree/viewport'
 import * as freeOps from '@/store/canvas/canvas-ops'
 import { setShapeTool, useInk } from '@/store/canvas/ink-store'
+import { useToolKeys } from '@/views/board/free/toolKeys'
 import { useDrawShape } from '@/views/board/free/useDrawShape'
 import { useFreeBox } from '@/views/board/free/useFreeBox'
 import type { FreeBoxOut } from '@/views/board/free/useFreeBox'
-import { useToolKeys } from '@/views/board/free/toolKeys'
 
-export type { FreeBoxOut, LiveRefs }
+export { BoardScene }
+export type { FreeBoxOut }
 
 export interface PanelFreeIn {
   readonly spots: ReadonlyMap<string, NodeSpot>
   readonly getVp: () => Viewport
   readonly canvasRef: RefObject<HTMLDivElement | null>
   readonly worldRef: RefObject<HTMLDivElement | null>
+  readonly scene: BoardScene
 }
 
 export interface PanelFreeOut extends FreeBoxOut {
   readonly shapeActive: boolean
-  readonly liveRefs: LiveRefs
+  readonly scene: BoardScene
   readonly onDrawDown: (ev: ReactPointerEvent<HTMLDivElement>) => void
   readonly onSetShape: (nodeId: string, shape: NodeShape) => void
   readonly onEditRel: (edgeId: string, label: string) => void
@@ -30,17 +31,14 @@ export interface PanelFreeOut extends FreeBoxOut {
 
 export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
   const ink = useInk()
-  const guidesRef = useRef<SVGSVGElement | null>(null)
-  const boxRef = useRef<HTMLDivElement | null>(null)
-  const sizeRef = useRef<HTMLSpanElement | null>(null)
-  const liveRefs = useMemo<LiveRefs>(() => ({ guidesRef, boxRef, sizeRef }), [])
+  const { scene } = input
   useToolKeys(true)
 
   const freeBox = useFreeBox({
     spots: input.spots,
     getVp: input.getVp,
     worldRef: input.worldRef,
-    liveRefs,
+    scene,
     onPlace: (id, x, y) => { void freeOps.placeFreeNode(id, x, y) },
     onResize: (id, box) => { void freeOps.resizeNode(id, box) },
     onResetSize: (id) => { void freeOps.resetNodeSize(id) },
@@ -52,7 +50,7 @@ export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
     spots: input.spots,
     getVp: input.getVp,
     canvasRef: input.canvasRef,
-    liveRefs,
+    scene,
     onCommit: (shape, box) => { void freeOps.addDrawnShape(shape, box) },
     onResetTool: () => { setShapeTool(null) },
   })
@@ -60,7 +58,7 @@ export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
   return {
     ...freeBox,
     shapeActive: ink.shape !== null,
-    liveRefs,
+    scene,
     onDrawDown,
     onSetShape: (id, shape) => { void freeOps.setNodeShape(id, shape) },
     onEditRel: (edgeId, label) => { void freeOps.saveEdgeLabel(edgeId, label) },

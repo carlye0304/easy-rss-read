@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeShape } from '@easy-rss/shared'
-import { hideLiveBox, paintGuides, showLiveBox } from '@/components/board/live/LiveOverlay'
-import type { LiveRefs } from '@/components/board/live/LiveOverlay'
+import type { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeBox, Point } from '@/domain/board'
 import { RESIZE_DIR, snapResize } from '@/domain/tree/guides'
 import type { ResizeDir } from '@/domain/tree/guides'
@@ -16,7 +15,7 @@ export interface DrawShapeIn {
   readonly spots: ReadonlyMap<string, NodeSpot>
   readonly getVp: () => Viewport
   readonly canvasRef: RefObject<HTMLDivElement | null>
-  readonly liveRefs: LiveRefs
+  readonly scene: BoardScene
   readonly onCommit: (shape: NodeShape, box: NodeBox) => void
   readonly onResetTool: () => void
 }
@@ -47,7 +46,7 @@ const SIZE_MIN = 44
 const SIZE_MAX = 2400
 const CTRL_SEL = 'button, input, textarea, .canvas-dock, .board-tools, .board-zoom'
 
-// Figma / Excalidraw 风格拖拽绘形控制器：选中工具后在画布拖出任意长宽（0 次 React 重渲染），松手即创建空文本图形
+// Figma / Excalidraw 风格拖拽绘形控制器：全部预览与对齐线直绘 Canvas2D FX 层（0 DOM 变更、0 React 重渲染）
 export function useDrawShape(input: DrawShapeIn): (ev: ReactPointerEvent<HTMLDivElement>) => void {
   const sessRef = useRef<DrawSess | null>(null)
   const inRef = useRef(input)
@@ -142,8 +141,8 @@ function _paintDraw(sess: DrawSess, input: DrawShapeIn): void {
   const dir = _dirOf(sess.startWld, curWld)
   const snapped = snapResize(raw, dir, sess.others, sess.vp.scale || 1, sess.altKey)
   sess.box = snapped.box
-  showLiveBox(input.liveRefs, snapped.box, sess.shape)
-  paintGuides(input.liveRefs, snapped.guides)
+  input.scene.setShape({ shape: sess.shape, box: snapped.box })
+  input.scene.setGuides(snapped.guides)
 }
 
 function _endDraw(
@@ -164,8 +163,8 @@ function _endDraw(
     }
   }
   sessRef.current = null
-  hideLiveBox(input.liveRefs)
-  paintGuides(input.liveRefs, [])
+  input.scene.setShape(null)
+  input.scene.setGuides([])
   if (cancelled || !sess.moved) {
     return
   }
@@ -187,8 +186,8 @@ function _abortDraw(sessRef: { current: DrawSess | null }, input: DrawShapeIn): 
     cancelAnimationFrame(sess.rafId)
   }
   sessRef.current = null
-  hideLiveBox(input.liveRefs)
-  paintGuides(input.liveRefs, [])
+  input.scene.setShape(null)
+  input.scene.setGuides([])
   input.onResetTool()
 }
 

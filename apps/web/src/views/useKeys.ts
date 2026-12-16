@@ -5,10 +5,11 @@ import { ROOM } from '@/domain/route'
 import type { Room } from '@/domain/route'
 import { PANEL, appStore, closePanel, exitFocus, setPrefs, setRoom, toggleFocus, toggleMap } from '@/store/app-store'
 import { runSync, setScope, stepArticle, stepFeed } from '@/store/feed-store'
-import { activeParas, readerStore, setFocusSid, toggleArtRead, toggleArtStar, toggleBilingual, toggleClean, toggleSentPin } from '@/store/reader-store'
-import { closeLook, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
+import { activeParas, readerStore, setFocusSid, toggleArtRead, toggleArtStar, toggleBilingual, toggleClean } from '@/store/reader-store'
+import { closeLook } from '@/store/study-actions'
 import { PILL_MODE, isPillOpen, setPillMode, toggleIsland, tutorStore } from '@/store/tutor-store'
 import { speak } from '@/util/speech'
+import { runCardKey, runExcerptKey, runLookupKey, runPinKey } from '@/views/reader/readSel'
 
 const KEY_ESC = 'Escape'
 const KEY_SLASH = '/'
@@ -54,8 +55,9 @@ const READ_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
   k: () => { stepArticle(-1) },
   c: () => { void toggleClean() },
   t: () => { toggleBilingual() },
-  s: () => { _runTarget((t) => { void toggleCardAt(t.sid, t.word) }) },
-  m: () => { _runTarget((t) => { void toggleExcerptAt(t.pid, t.sid) }) },
+  d: () => { runLookupKey() },
+  s: () => { runCardKey(_activeTarget()) },
+  m: () => { runExcerptKey(_activeTarget()) },
   p: () => { _runTarget((t) => { speak(t.word ?? t.text) }) },
   '\\': () => { toggleMap() },
 })
@@ -63,7 +65,7 @@ const READ_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
 const SHIFT_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
   '*': () => { void toggleArtStar() },
   U: () => { void toggleArtRead() },
-  T: () => { _runTarget((t) => { void toggleSentPin(t.pid, t.sid, t.text) }) },
+  T: () => { runPinKey(_activeTarget()) },
 })
 
 const ALT_KEYS: Readonly<Record<string, () => void>> = Object.freeze({
@@ -258,14 +260,17 @@ interface ActiveSent {
   readonly word?: string
 }
 
-function _runTarget(fn: (target: ActiveSent) => void): void {
+function _activeTarget(): ActiveSent | null {
   const snap = readerStore.get()
   if (snap.look) {
-    fn({ pid: snap.look.pid, sid: snap.look.sid, text: snap.look.sentence, word: snap.look.word })
-    return
+    return { pid: snap.look.pid, sid: snap.look.sid, text: snap.look.sentence, word: snap.look.word }
   }
   const sid = snap.hoverSid ?? snap.focusSid
-  const hit = sid && snap.detail ? _findSent(activeParas(snap.detail), sid) : null
+  return sid && snap.detail ? _findSent(activeParas(snap.detail), sid) : null
+}
+
+function _runTarget(fn: (target: ActiveSent) => void): void {
+  const hit = _activeTarget()
   if (hit) {
     fn(hit)
   }

@@ -31,6 +31,7 @@ export interface FrameRect {
 
 export interface TreeEdge {
   readonly id: string
+  readonly fromId: string
   readonly toId: string
   readonly d: string
   readonly ink: string
@@ -252,6 +253,7 @@ function _makeTreeEdge(start: Point, end: Point, target: MapNode): TreeEdge {
   const tag = tagVar(target.tagColor, target.color)
   return {
     id: target.id,
+    fromId: target.parentId ?? '',
     toId: target.id,
     d: stroke.d,
     ink: stroke.ink,

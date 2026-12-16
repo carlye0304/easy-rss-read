@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { MapNode } from '@easy-rss/shared'
 import type { GhostView, InsertBar } from '@/components/board/DragOverlay'
+import type { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeBox, Point } from '@/domain/board'
 import { SHEET_VIEW } from '@/domain/route'
 import type { SheetView } from '@/domain/route'
@@ -21,6 +22,7 @@ export interface DragIn {
   readonly getVp: () => Viewport
   readonly liveVp: (next: Viewport) => void
   readonly commitVp: () => void
+  readonly scene: BoardScene
   readonly shapeActive: boolean
   readonly canvasRef: RefObject<HTMLDivElement | null>
   readonly worldRef: RefObject<HTMLDivElement | null>
@@ -62,6 +64,7 @@ export interface Session {
   active: boolean
   nodeId: string
   panOrigin: Viewport
+  hostRect: DOMRect | null
   targets: Map<string, DOMRect>
   anchor: GhostAnchor | null
   hit: DropHit | null
@@ -105,6 +108,7 @@ export function makeSession(
     active: false,
     nodeId,
     panOrigin,
+    hostRect: null,
     targets: new Map(),
     anchor: null,
     hit: null,
@@ -166,6 +170,7 @@ export function commitSession(sess: Session, cur: DragIn): void {
     return
   }
   if (sess.kind === MODE_KIND.MARQUEE) {
+    cur.scene.setMarquee(null)
     cur.onMarquee(sess.picked)
     return
   }
@@ -179,8 +184,11 @@ function _commitTree(sess: Session, cur: DragIn): void {
   } else if (sess.kind === MODE_KIND.SLIDE && Math.abs(sess.slideDx) > SLIDE_COMMIT_PX) {
     cur.captureFlip()
     cur.onStep(sess.nodeId, sess.slideDx > 0 ? TREE_ACT.INDENT : TREE_ACT.OUTDENT)
-  } else if (sess.kind === MODE_KIND.WIRE && sess.wire?.toId) {
-    cur.onWire(sess.nodeId, sess.wire.toId)
+  } else if (sess.kind === MODE_KIND.WIRE) {
+    cur.scene.setWire(null)
+    if (sess.wire?.toId) {
+      cur.onWire(sess.nodeId, sess.wire.toId)
+    }
   }
 }
 
@@ -226,9 +234,9 @@ function _applyDelta(
   } else if (sess.kind === MODE_KIND.PAN) {
     cur.liveVp({ x: sess.panOrigin.x + delta.x, y: sess.panOrigin.y + delta.y, scale: sess.panOrigin.scale })
   } else if (sess.kind === MODE_KIND.WIRE) {
-    _stepWire(sess, pt, cur, onSnap)
+    _stepWire(sess, pt, cur)
   } else if (sess.kind === MODE_KIND.MARQUEE) {
-    _stepMarquee(sess, pt, cur, onSnap)
+    _stepMarquee(sess, pt, cur)
   }
 }
 
@@ -254,35 +262,27 @@ function _stepNode(
   }))
 }
 
-function _stepWire(
-  sess: Session,
-  pt: Point,
-  cur: DragIn,
-  onSnap: (fn: (prev: DragSnap) => DragSnap) => void,
-): void {
-  const rect = cur.canvasRef.current?.getBoundingClientRect()
+function _stepWire(sess: Session, pt: Point, cur: DragIn): void {
+  const rect = sess.hostRect ?? cur.canvasRef.current?.getBoundingClientRect() ?? null
   if (!rect) {
     return
   }
+  sess.hostRect = rect
   const box: NodeBox = { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
   const line = buildRelWire(sess.nodeId, screenToWorld(pt, box, cur.getVp()), cur.layout.spots)
   sess.wire = line
-  onSnap((prev) => ({ ...prev, wire: line }))
+  cur.scene.setWire(line)
 }
 
-function _stepMarquee(
-  sess: Session,
-  pt: Point,
-  cur: DragIn,
-  onSnap: (fn: (prev: DragSnap) => DragSnap) => void,
-): void {
-  const rect = cur.canvasRef.current?.getBoundingClientRect()
+function _stepMarquee(sess: Session, pt: Point, cur: DragIn): void {
+  const rect = sess.hostRect ?? cur.canvasRef.current?.getBoundingClientRect() ?? null
   if (!rect) {
     return
   }
+  sess.hostRect = rect
   const box = hit.makeMarquee(sess.start, pt, rect)
   sess.picked = hit.hitMarqueeIds(sess.start, pt, sess.targets)
-  onSnap((prev): DragSnap => ({ ...prev, marquee: box }))
+  cur.scene.setMarquee(box)
 }
 
 function _stepPinch(sess: Session, touches: ReadonlyMap<number, Point>, cur: DragIn): void {

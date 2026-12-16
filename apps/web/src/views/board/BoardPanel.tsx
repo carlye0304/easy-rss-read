@@ -138,16 +138,17 @@ function MapView({ model }: { readonly model: PanelModel }): ReactElement {
   return (
     <MapStage
       title={data.title}
+      theme={data.theme}
       canvasRef={data.canvasRef}
       worldRef={data.worldRef}
       liveInkRef={model.liveInkRef}
-      liveRefs={model.liveRefs}
+      scene={model.scene}
       shapeActive={model.shapeActive}
       layout={data.layout}
       relEdges={data.relEdges}
-      wire={drag.wire}
-      marquee={drag.marquee}
       viewport={data.flip.viewport}
+      canvasW={data.flip.canvasSize.w}
+      canvasH={data.flip.canvasSize.h}
       panAnimMs={data.flip.panMs}
       panning={drag.panning}
       dock={<CanvasDockHost boardId={boardId} />}
@@ -156,6 +157,7 @@ function MapView({ model }: { readonly model: PanelModel }): ReactElement {
           boardId={boardId}
           canvasRef={data.canvasRef}
           liveInkRef={model.liveInkRef}
+          scene={model.scene}
           getVp={data.flip.getVp}
         />
       )}

@@ -18,6 +18,7 @@ export interface FlipIn {
   readonly treeSig: string
   readonly canvasRef: RefObject<HTMLDivElement | null>
   readonly worldRef: RefObject<HTMLDivElement | null>
+  readonly onLiveVp?: (vp: Viewport, live: boolean) => void
 }
 
 export interface FlipOut {
@@ -59,10 +60,11 @@ export function useTreeFlip(input: FlipIn): FlipOut {
 
   const setViewport = useCallback((next: Viewport, animMs = 0): void => {
     vpRef.current = next
+    input.onLiveVp?.(next, false)
     setPanMs(animMs)
     setVp(next)
-  }, [])
-  const live = _useLiveVp(input.worldRef, vpRef, setPanMs, setVp)
+  }, [input.onLiveVp])
+  const live = _useLiveVp(input.worldRef, vpRef, setPanMs, setVp, input.onLiveVp)
   const captureFlip = useCallback((): void => { rectsRef.current = readNodeRects(input.worldRef.current) }, [input.worldRef])
   const fitNow = useCallback((animMs = 0): void => _fitCanvas(input, setViewport, animMs), [input, setViewport])
   const zoomStep = useCallback((zoomIn: boolean): void => _stepZoom(input.canvasRef.current, vpRef, zoomIn, setViewport), [input.canvasRef, setViewport])
@@ -90,6 +92,7 @@ function _useLiveVp(
   vpRef: RefObject<Viewport>,
   setPanMs: (ms: number) => void,
   setVp: (next: Viewport) => void,
+  onLiveVp?: (vp: Viewport, live: boolean) => void,
 ): Pick<FlipOut, 'getVp' | 'liveVp' | 'commitVp'> {
   const rafRef = useRef(0)
   const getVp = useCallback((): Viewport => vpRef.current, [vpRef])
@@ -101,17 +104,19 @@ function _useLiveVp(
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0
       _applyWorld(worldRef.current, vpRef.current)
+      onLiveVp?.(vpRef.current, true)
     })
-  }, [worldRef, vpRef])
+  }, [worldRef, vpRef, onLiveVp])
   const commitVp = useCallback((): void => {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = 0
     }
     _applyWorld(worldRef.current, vpRef.current)
+    onLiveVp?.(vpRef.current, false)
     setPanMs(0)
     setVp(vpRef.current)
-  }, [worldRef, vpRef, setPanMs, setVp])
+  }, [worldRef, vpRef, setPanMs, setVp, onLiveVp])
   return { getVp, liveVp, commitVp }
 }
 

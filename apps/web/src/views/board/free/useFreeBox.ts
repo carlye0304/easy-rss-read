@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
-import type { NodeShape } from '@easy-rss/shared'
-import { hideLiveBox, paintGuides, showLiveBox } from '@/components/board/live/LiveOverlay'
-import type { LiveRefs } from '@/components/board/live/LiveOverlay'
+import type { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeBox } from '@/domain/board'
 import { RESIZE_DIR, snapMove, snapResize } from '@/domain/tree/guides'
 import type { ResizeDir } from '@/domain/tree/guides'
@@ -13,7 +11,7 @@ export interface FreeBoxIn {
   readonly spots: ReadonlyMap<string, NodeSpot>
   readonly getVp: () => Viewport
   readonly worldRef: RefObject<HTMLDivElement | null>
-  readonly liveRefs: LiveRefs
+  readonly scene: BoardScene
   readonly onPlace: (nodeId: string, x: number, y: number) => void
   readonly onResize: (nodeId: string, box: NodeBox) => void
   readonly onResetSize: (nodeId: string) => void
@@ -25,17 +23,12 @@ export interface FreeBoxOut {
   readonly startFreeDrag: (nodeId: string, ev: ReactPointerEvent<HTMLElement>) => void
 }
 
-const OP_KIND = Object.freeze({
-  MOVE: 'move',
-  RESIZE: 'resize',
-} as const)
-
+const OP_KIND = Object.freeze({ MOVE: 'move', RESIZE: 'resize' } as const)
 type OpKind = (typeof OP_KIND)[keyof typeof OP_KIND]
 
 interface ActiveOp {
   readonly mode: OpKind
   readonly id: string
-  readonly shape: NodeShape
   readonly dir: ResizeDir
   readonly pointerId: number
   readonly startX: number
@@ -48,6 +41,7 @@ interface ActiveOp {
   altKey: boolean
   lastBox: NodeBox
   moved: boolean
+  domMarked: boolean
   rafId: number
 }
 
@@ -60,8 +54,9 @@ const MAX_SZ = 2400
 const MIN_DRAG = 4
 const ATTR_MOVING = 'moving'
 const FLAG_ON = '1'
+const PX = 'px'
 
-// 60-120fps 零 React 重渲染自由拖拽与四角缩放：手势期间只改 DOM transform + LiveOverlay，松手一次性提交
+// 120fps 零 React 重渲染拖拽与四角缩放：节点 DOM + 相连边 + 对齐标线在同一 rAF 帧内同步运动，松手零回弹
 export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
   const opRef = useRef<ActiveOp | null>(null)
   const inRef = useRef(input)
@@ -71,11 +66,9 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
     (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>): void => {
       ev.stopPropagation()
       const op = _beginOp(inRef.current, id, OP_KIND.RESIZE, dir, ev)
-      if (!op) {
-        return
+      if (op) {
+        opRef.current = op
       }
-      opRef.current = op
-      showLiveBox(inRef.current.liveRefs, op.origin, op.shape)
     },
     [],
   )
@@ -115,7 +108,6 @@ function _beginOp(
   return {
     mode,
     id,
-    shape: spot.node.shape,
     dir,
     pointerId: ev.pointerId,
     startX: ev.clientX,
@@ -128,6 +120,7 @@ function _beginOp(
     altKey: ev.altKey,
     lastBox: origin,
     moved: false,
+    domMarked: false,
     rafId: 0,
   }
 }
@@ -180,15 +173,27 @@ function _applyStep(op: ActiveOp, input: FreeBoxIn): void {
     ? snapMove(raw, op.others, scale, op.altKey)
     : snapResize(raw, op.dir, op.others, scale, op.altKey)
   op.lastBox = snapped.box
-  if (op.mode === OP_KIND.MOVE && op.nodeEl) {
-    const tx = snapped.box.x - op.origin.x
-    const ty = snapped.box.y - op.origin.y
-    op.nodeEl.dataset[ATTR_MOVING] = FLAG_ON
-    op.nodeEl.style.transform = `translate3d(${String(tx)}px, ${String(ty)}px, 0)`
-  } else {
-    showLiveBox(input.liveRefs, snapped.box, op.shape)
+  _syncNodeDom(op, snapped.box)
+  input.scene.setLiveNode({ id: op.id, box: snapped.box })
+  input.scene.setGuides(snapped.guides)
+  input.scene.flushNow()
+}
+
+function _syncNodeDom(op: ActiveOp, box: NodeBox): void {
+  if (!op.nodeEl) {
+    return
   }
-  paintGuides(input.liveRefs, snapped.guides)
+  const tx = box.x - op.origin.x
+  const ty = box.y - op.origin.y
+  if (!op.domMarked) {
+    op.domMarked = true
+    op.nodeEl.dataset[ATTR_MOVING] = FLAG_ON
+  }
+  op.nodeEl.style.transform = `translate3d(${String(tx)}${PX}, ${String(ty)}${PX}, 0)`
+  if (op.mode === OP_KIND.RESIZE) {
+    op.nodeEl.style.width = `${String(box.w)}${PX}`
+    op.nodeEl.style.height = `${String(box.h)}${PX}`
+  }
 }
 
 function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: PointerEvent): void {
@@ -204,13 +209,9 @@ function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: Point
     }
   }
   opRef.current = null
-  if (op.nodeEl) {
-    delete op.nodeEl.dataset[ATTR_MOVING]
-    op.nodeEl.style.transform = ''
-  }
-  hideLiveBox(input.liveRefs)
-  paintGuides(input.liveRefs, [])
+  input.scene.setGuides([])
   if (!op.moved) {
+    input.scene.setLiveNode(null)
     return
   }
   if (op.mode === OP_KIND.RESIZE) {
@@ -218,6 +219,14 @@ function _endOp(opRef: { current: ActiveOp | null }, input: FreeBoxIn, ev: Point
   } else {
     input.onPlace(op.id, op.lastBox.x, op.lastBox.y)
   }
+  // 等 React 提交最新 left/top/w/h 后再清临时 transform，彻底消除松手 1 帧闪烁回弹
+  requestAnimationFrame(() => {
+    if (op.nodeEl) {
+      delete op.nodeEl.dataset[ATTR_MOVING]
+      op.nodeEl.style.transform = ''
+    }
+    input.scene.setLiveNode(null)
+  })
 }
 
 function _otherBoxes(spots: ReadonlyMap<string, NodeSpot>, skipId: string): NodeBox[] {

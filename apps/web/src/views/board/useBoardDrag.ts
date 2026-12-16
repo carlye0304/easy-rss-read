@@ -113,6 +113,8 @@ function _abortDrag(bag: DragBag, setSnap: (fn: (prev: DragSnap) => DragSnap) =>
   }
   bag.sess = null
   bag.touches.clear()
+  bag.latest.scene.setWire(null)
+  bag.latest.scene.setMarquee(null)
   setSnap(() => IDLE_DRAG)
 }
 
@@ -247,9 +249,14 @@ function _finishPointer(
     }, SUPPRESS_MS)
     if (!cancelled) {
       commitSession(sess, bag.latest)
+    } else {
+      bag.latest.scene.setWire(null)
+      bag.latest.scene.setMarquee(null)
     }
   }
-  setSnap(() => IDLE_DRAG)
+  if (sess.kind === MODE_KIND.NODE || sess.kind === MODE_KIND.SLIDE) {
+    setSnap(() => IDLE_DRAG)
+  }
 }
 
 function _touchDist(touches: ReadonlyMap<number, Point>): number {

@@ -9,7 +9,7 @@ import type { CrumbItem, FlatRow } from '@/domain/tree/forest'
 import { layoutForest } from '@/domain/tree/layout'
 import type { MapLayout } from '@/domain/tree/layout'
 import { buildRelEdges, expandBounds } from '@/domain/tree/viewport'
-import type { RelLine } from '@/domain/tree/viewport'
+import type { RelLine, Viewport } from '@/domain/tree/viewport'
 import { fixStudioBoard, flipMapSide, setSheetView, useApp } from '@/store/app-store'
 import { openBoard, revealNode, useBoard } from '@/store/board-store'
 import type { BoardSnap } from '@/store/board-store'
@@ -20,6 +20,7 @@ export interface PanelData {
   readonly snap: BoardSnap
   readonly viewMode: SheetView
   readonly canvasStyle: CanvasStyle
+  readonly theme: string
   readonly title: string
   readonly nodes: readonly MapNode[]
   readonly rows: readonly FlatRow[]
@@ -57,7 +58,7 @@ const EMPTY_EDGES: readonly MapEdge[] = Object.freeze([])
 const SIG_SEP = '|'
 const FIELD_SEP = ':'
 
-export function usePanelData(): PanelData {
+export function usePanelData(onLiveVp?: (vp: Viewport, live: boolean) => void): PanelData {
   const app = useApp()
   const snap = useBoard()
   const sheetRef = useRef<HTMLDivElement | null>(null)
@@ -77,13 +78,21 @@ export function usePanelData(): PanelData {
 
   const memo = _useTreeMemo(nodes, edges, snap.focusId, title, heights)
   const sel = _useSelMemo(nodes, snap, memo.rows)
-  const flip = _usePanelFlip(snap, viewMode, memo, canvasRef, worldRef)
+  const flip = _usePanelFlip({
+    snap,
+    viewMode,
+    memo,
+    canvasRef,
+    worldRef,
+    onLiveVp,
+  })
   const changeView = _useViewSwitch(viewMode, flip.captureFlip)
 
   return {
     snap,
     viewMode,
     canvasStyle: app.prefs.canvasStyle,
+    theme: app.prefs.theme,
     title,
     nodes,
     ...memo,
@@ -98,23 +107,27 @@ export function usePanelData(): PanelData {
   }
 }
 
-function _usePanelFlip(
-  snap: BoardSnap,
-  viewMode: SheetView,
-  memo: TreeMemo,
-  canvasRef: RefObject<HTMLDivElement | null>,
-  worldRef: RefObject<HTMLDivElement | null>,
-): FlipOut {
+interface FlipArgs {
+  readonly snap: BoardSnap
+  readonly viewMode: SheetView
+  readonly memo: TreeMemo
+  readonly canvasRef: RefObject<HTMLDivElement | null>
+  readonly worldRef: RefObject<HTMLDivElement | null>
+  readonly onLiveVp?: (vp: Viewport, live: boolean) => void
+}
+
+function _usePanelFlip(args: FlipArgs): FlipOut {
   return useTreeFlip({
-    boardId: snap.board?.id ?? null,
-    view: viewMode,
-    focusId: snap.focusId,
-    pulseId: snap.pulseId,
-    pulseSeq: snap.pulseSeq,
-    layout: memo.layout,
-    treeSig: memo.treeSig,
-    canvasRef,
-    worldRef,
+    boardId: args.snap.board?.id ?? null,
+    view: args.viewMode,
+    focusId: args.snap.focusId,
+    pulseId: args.snap.pulseId,
+    pulseSeq: args.snap.pulseSeq,
+    layout: args.memo.layout,
+    treeSig: args.memo.treeSig,
+    canvasRef: args.canvasRef,
+    worldRef: args.worldRef,
+    onLiveVp: args.onLiveVp,
   })
 }
 

@@ -3,8 +3,6 @@ import type { ReactElement, RefObject } from 'react'
 import { INK_SCOPE } from '@easy-rss/shared'
 import type { ArtDetail } from '@easy-rss/shared'
 import { InkLayer } from '@/components/board/InkLayer'
-import { SentRail } from '@/components/reader/SentRail'
-import type { RailTarget } from '@/components/reader/SentRail'
 import { WordBubble } from '@/components/reader/WordBubble'
 import { findSentHit } from '@/domain/studio/split'
 import type { HitIndex } from '@/domain/studio/split'
@@ -19,9 +17,7 @@ export interface OverlaysProps {
   readonly detail: ArtDetail
   readonly boardId: string | null
   readonly hits: HitIndex
-  readonly rail: RailTarget | null
   readonly zoomSrc: string | null
-  readonly onHold: (hold: boolean) => void
   readonly onCloseLook: () => void
   readonly onCloseZoom: () => void
 }
@@ -30,25 +26,13 @@ export function ReaderOverlays({
   detail,
   boardId,
   hits,
-  rail,
   zoomSrc,
-  onHold,
   onCloseLook,
   onCloseZoom,
 }: OverlaysProps): ReactElement {
   const snap = useReader()
   return (
     <>
-      {rail ? (
-        <RailLayer
-          detail={detail}
-          boardId={boardId}
-          hits={hits}
-          rail={rail}
-          sentPin={snap.sentPin}
-          onHold={onHold}
-        />
-      ) : null}
       {snap.look ? (
         <LookLayer
           detail={detail}
@@ -88,48 +72,9 @@ export function ArticleInkHost({
       strokes={strokes}
       mode={ink.mode}
       color={ink.color}
-      toLocal={(client) => {
-        const rect = colRef.current?.getBoundingClientRect()
-        return rect ? { x: client.x - rect.left, y: client.y - rect.top } : client
-      }}
+      toLocal={(client, rect) => ({ x: client.x - rect.left, y: client.y - rect.top })}
       onSave={(tool, pts) => { void saveInkStroke(INK_SCOPE.ARTICLE, articleId, tool, pts) }}
       onErase={(ids) => { void eraseInkBatch(INK_SCOPE.ARTICLE, articleId, ids) }}
-    />
-  )
-}
-
-function RailLayer({
-  detail,
-  boardId,
-  hits,
-  rail,
-  sentPin,
-  onHold,
-}: {
-  readonly detail: ArtDetail
-  readonly boardId: string | null
-  readonly hits: HitIndex
-  readonly rail: RailTarget
-  readonly sentPin: Readonly<Record<string, string>>
-  readonly onHold: (hold: boolean) => void
-}): ReactElement {
-  const hit = findSentHit(hits, detail.excerpts, boardId, { pid: rail.pid, sid: rail.sid })
-  return (
-    <SentRail
-      target={rail}
-      pinned={Boolean(sentPin[rail.sid])}
-      inCard={Boolean(findCardMark(detail.cards, rail.sid))}
-      excerpted={Boolean(hit)}
-      onHold={onHold}
-      onPin={(item) => {
-        void toggleSentPin(item.pid, item.sid, item.text)
-      }}
-      onCard={(sid) => {
-        void toggleCardAt(sid)
-      }}
-      onExcerpt={(pid, sid) => {
-        void toggleExcerptAt(pid, sid)
-      }}
     />
   )
 }
@@ -150,6 +95,8 @@ function LookLayer({
   readonly onClose: () => void
 }): ReactElement {
   const hit = findSentHit(hits, detail.excerpts, boardId, { pid: look.pid, sid: look.sid })
+  const card = findCardMark(detail.cards, look.sid)
+  const wordIn = Boolean(look.info?.cardId)
   return (
     <WordBubble
       word={look.word}
@@ -157,29 +104,14 @@ function LookLayer({
       box={look.box}
       info={look.info}
       loading={look.loading}
-      pinned={Boolean(sentPin[look.sid])}
-      inCard={_wordSaved(detail, look)}
+      inCard={wordIn || Boolean(card)}
       excerpted={Boolean(hit)}
+      pinned={Boolean(sentPin[look.sid])}
+      onSpeak={(word) => { speak(word) }}
+      onCard={() => { void toggleCardAt(look.sid, look.word) }}
+      onExcerpt={() => { void toggleExcerptAt(look.pid, look.sid) }}
+      onPin={() => { void toggleSentPin(look.pid, look.sid, look.sentence) }}
       onClose={onClose}
-      onSpeak={speak}
-      onPin={() => {
-        void toggleSentPin(look.pid, look.sid, look.sentence)
-      }}
-      onCard={() => {
-        void toggleCardAt(look.sid, look.word)
-      }}
-      onExcerpt={() => {
-        void toggleExcerptAt(look.pid, look.sid)
-      }}
     />
   )
-}
-
-function _wordSaved(detail: ArtDetail, look: WordLook): boolean {
-  if (look.info?.cardId) {
-    return true
-  }
-  const card = findCardMark(detail.cards, look.sid)
-  const lemma = look.info?.lemma.toLowerCase() ?? look.word.toLowerCase()
-  return Boolean(card?.lemmas.includes(lemma))
 }

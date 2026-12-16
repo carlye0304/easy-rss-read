@@ -97,7 +97,16 @@ export const MindCard = memo(function MindCardInner({ spot, state, actions }: Mi
       ) : null}
     </div>
   )
-})
+}, _sameCard)
+
+function _sameCard(prev: MindCardProps, next: MindCardProps): boolean {
+  return prev.spot === next.spot && prev.actions === next.actions && _sameVis(prev.state, next.state)
+}
+
+function _sameVis(a: NodeVisual, b: NodeVisual): boolean {
+  const core = a.chosen === b.chosen && a.mounted === b.mounted && a.ticked === b.ticked && a.editing === b.editing
+  return core && a.dragging === b.dragging && a.nestTarget === b.nestTarget && a.pulsed === b.pulsed && a.shiftY === b.shiftY && a.focusTab === b.focusTab
+}
 
 function _skipMeasure(spot: NodeSpot, state: NodeVisual): boolean {
   return spot.frameHead || state.editing || spot.node.h !== null

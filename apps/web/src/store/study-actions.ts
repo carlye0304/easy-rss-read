@@ -4,7 +4,7 @@ import { CURRENT_BOARD, addNode, fetchBoard } from '@/api/boards'
 import { dropTarget, lookupWord, saveCard } from '@/api/study'
 import { findSentHit, indexNodeHits } from '@/domain/studio/split'
 import { findCardMark } from '@/domain/words'
-import { appStore, openReview } from '@/store/app-store'
+import { SIDE_MODE, appStore, openReview, setSide } from '@/store/app-store'
 import { applyView, boardStore, reloadBoard, revealNode } from '@/store/board-store'
 import { bumpCardBadge, flashSweep, readerStore } from '@/store/reader-store'
 import type { BubbleBox } from '@/store/reader-store'
@@ -91,18 +91,31 @@ export async function toggleCardAt(sid: string, word?: string): Promise<void> {
   }
 }
 
-export async function toggleExcerptAt(pid: string, sid: string): Promise<void> {
+export async function toggleExcerptAt(
+  pid: string,
+  sid: string,
+  customText?: string,
+): Promise<void> {
   const detail = readerStore.get().detail
   if (!detail) {
     return
   }
   const boardId = _activeBoardId()
-  const existing = _findSavedHit(detail, boardId, pid, sid)
-  if (existing) {
-    revealNode(existing.nodeId)
-    return
+  const clean = customText?.trim()
+  if (!clean) {
+    const existing = _findSavedHit(detail, boardId, pid, sid)
+    if (existing) {
+      if (appStore.get().side !== SIDE_MODE.MAP) {
+        setSide(SIDE_MODE.MAP)
+      }
+      revealNode(existing.nodeId)
+      return
+    }
   }
-  await _createExcerpt(detail, boardId, pid, sid)
+  if (appStore.get().side !== SIDE_MODE.MAP) {
+    setSide(SIDE_MODE.MAP)
+  }
+  await _createExcerpt(detail, boardId, pid, sid, clean)
 }
 
 function _applyLookRes(rawWord: string, info: LookupRes): void {
@@ -208,11 +221,13 @@ async function _createExcerpt(
   boardId: string | null,
   pid: string,
   sid: string,
+  customText?: string,
 ): Promise<void> {
   flashSweep(sid)
   const parentId = boardStore.get().mountId ?? undefined
   const saved = await addNode(boardId ?? CURRENT_BOARD, {
     anchor: { articleId: detail.id, pid, sid },
+    text: customText || undefined,
     parentId,
   })
   const cur = readerStore.get().detail
@@ -234,6 +249,7 @@ async function _createExcerpt(
   } else {
     void reloadBoard()
   }
+  revealNode(saved.node.id)
   flyFromSent({
     sid,
     toSel: `[data-node-id="${saved.node.id}"]`,

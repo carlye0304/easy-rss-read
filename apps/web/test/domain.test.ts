@@ -194,7 +194,7 @@ describe('review and board pure logic', () => {
       layout.spots,
     )
     expect(rels).toHaveLength(1)
-    expect(rels[0]?.stroke).toBeTruthy()
+    expect(rels[0]?.endAng).toBe(0)
     expect(rels[0]?.d).toContain('M ')
     expect((layout.spots.get('n2')?.x ?? 0) > (layout.spots.get('n1')?.x ?? 0)).toBe(true)
   })

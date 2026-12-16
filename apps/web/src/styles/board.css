@@ -119,10 +119,32 @@
   cursor: grabbing;
 }
 
+.board-stage-canvas {
+  position: absolute;
+  left: -240px;
+  top: -240px;
+  width: calc(100% + 480px);
+  height: calc(100% + 480px);
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.board-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: calc(var(--z-tree) + 3);
+}
+
 .board-world {
   transform-origin: 0 0;
   position: absolute;
   inset: 0;
+  z-index: var(--z-tree);
   will-change: transform;
 }
 
@@ -187,6 +209,7 @@
   overflow-wrap: anywhere;
   user-select: none;
   -webkit-user-select: none;
+  contain: layout style;
   transition: border-color var(--t1), box-shadow var(--t1);
 }
 

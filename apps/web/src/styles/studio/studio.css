@@ -17,9 +17,7 @@
   left: 0;
   right: 0;
   z-index: var(--z-pop);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
@@ -27,6 +25,8 @@
 }
 
 .shell[data-focus-mode] .studio[data-focus-bar] .studio-top {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;

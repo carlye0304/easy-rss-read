@@ -14,10 +14,12 @@ export interface InkLayerProps {
   readonly strokes: readonly InkStroke[]
   readonly hostRef: RefObject<HTMLElement | null>
   readonly liveCanvasRef?: RefObject<HTMLCanvasElement | null>
-  readonly toLocal: (client: Point) => Point
+  readonly toLocal: (client: Point, hostRect: DOMRect) => Point
   readonly onSave: (tool: InkTool, points: readonly StrokePt[]) => void
   readonly onErase: (strokeIds: readonly string[]) => void
+  readonly onHideIds?: (hidden: ReadonlySet<string>) => void
   readonly worldSpace?: boolean
+  readonly hideSvg?: boolean
   readonly disabled?: boolean
 }
 
@@ -67,6 +69,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   _usePenCatcher(props.hostRef, svgRef, liveRef, actRef, latestRef)
 
   const drawing = !props.disabled && props.mode !== DRAW_MODE.SELECT
+  if (props.hideSvg) {
+    return <span className="ink-flag" data-draw={drawing || undefined} data-mode={props.mode} aria-hidden="true" />
+  }
   return (
     <>
       <svg
@@ -129,8 +134,9 @@ function _onDown(
   }
   ev.preventDefault()
   ev.stopPropagation()
-  const pt = props.toLocal({ x: ev.clientX, y: ev.clientY })
-  const act = _makeInk(ev, nodes, pt, props)
+  const hostRect = nodes.host.getBoundingClientRect()
+  const pt = props.toLocal({ x: ev.clientX, y: ev.clientY }, hostRect)
+  const act = _makeInk(ev, nodes, pt, hostRect, props)
   actRef.current = act
   if (act.erasing) {
     _markErase(pt, nodes.svg, act, props)
@@ -143,10 +149,10 @@ function _makeInk(
   ev: PointerEvent,
   nodes: InkNodes,
   pt: Point,
+  hostRect: DOMRect,
   props: InkLayerProps,
 ): ActiveInk {
   const host = nodes.host
-  const hostRect = host ? host.getBoundingClientRect() : new DOMRect()
   const erasing = props.mode === DRAW_MODE.ERASER
   const tool = props.mode === DRAW_MODE.MARKER ? INK_TOOL.MARKER : INK_TOOL.PEN
   const tap: RawTap = { x: pt.x, y: pt.y, t: ev.timeStamp }
@@ -185,7 +191,7 @@ function _onMove(
   const coalesced = ev.getCoalescedEvents()
   const list = coalesced.length > 0 ? coalesced : [ev]
   for (const sample of list) {
-    const pt = props.toLocal({ x: sample.clientX, y: sample.clientY })
+    const pt = props.toLocal({ x: sample.clientX, y: sample.clientY }, act.hostRect)
     if (act.erasing) {
       _markErase(pt, svg, act, props)
       continue
@@ -220,6 +226,7 @@ function _onUp(
   actRef.current = null
   clearCanvas(live)
   if (act.erasing) {
+    props.onHideIds?.(new Set())
     if (act.erased.size > 0) {
       props.onErase([...act.erased])
     }
@@ -252,6 +259,7 @@ function _markErase(
       continue
     }
     act.erased.add(stroke.id)
+    props.onHideIds?.(new Set(act.erased))
     const node = svg?.querySelector<SVGElement>(`[data-stroke-id="${stroke.id}"]`)
     if (node) {
       node.style.opacity = OPACITY_ZERO

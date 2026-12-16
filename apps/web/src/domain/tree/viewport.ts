@@ -11,15 +11,22 @@ export interface Viewport {
 
 export interface RelLine {
   readonly id: string
+  readonly fromId: string
+  readonly toId: string
   readonly d: string
-  readonly stroke: string
-  readonly gradId: string | null
-  readonly fromInk: string
-  readonly toInk: string
   readonly start: Point
   readonly end: Point
   readonly mid: Point
+  readonly endAng: number
   readonly label: string
+}
+
+export interface RelEnds {
+  readonly start: Point
+  readonly end: Point
+  readonly mid: Point
+  readonly endAng: number
+  readonly d: string
 }
 
 export interface WireLine {
@@ -49,7 +56,6 @@ const REL_LBL_PAD = 36
 const ALIGN_SNAP = 40
 const ARROW_GAP = 4
 const HIT_PAD = 10
-const REL_STROKE = 'color-mix(in srgb, var(--ink-2) 52%, transparent)'
 const PERCENT = 100
 
 export const INIT_VIEWPORT: Viewport = Object.freeze({ x: 36, y: 24, scale: 1 })
@@ -169,58 +175,53 @@ export function buildRelWire(
   return { fromId, toId, d: _curvePath(start, end), end }
 }
 
+// 按卡片相对方位选最短清晰路径：上下堆叠直连底→顶，回环边自动避开被占一侧，左右并排连右→左
+export function relEnds(from: NodeSpot, to: NodeSpot, spots: ReadonlyMap<string, NodeSpot>): RelEnds {
+  const cx1 = from.x + from.w * HALF
+  const cx2 = to.x + to.w * HALF
+  const y1 = from.y + from.h * HALF
+  const y2 = to.y + to.h * HALF
+  if (to.x >= from.x + from.w) {
+    return _mkEnd({ x: from.x + from.w, y: y1 }, { x: to.x - ARROW_GAP, y: y2 }, 0, false)
+  }
+  if (from.x >= to.x + to.w) {
+    return _mkEnd({ x: from.x, y: y1 }, { x: to.x + to.w + ARROW_GAP, y: y2 }, Math.PI, false)
+  }
+  if (to.y < from.y + from.h) {
+    return _loopEnds(from, to, spots)
+  }
+  const x2 = Math.abs(cx1 - cx2) <= ALIGN_SNAP ? cx1 : cx2
+  return _mkEnd({ x: cx1, y: from.y + from.h }, { x: x2, y: to.y - ARROW_GAP }, Math.PI * HALF, true)
+}
+
+function _mkEnd(start: Point, end: Point, endAng: number, vert: boolean): RelEnds {
+  return {
+    start,
+    end,
+    mid: _midPt(start, end),
+    endAng,
+    d: vert ? _vertCurve(start, end) : _curvePath(start, end),
+  }
+}
+
 function _formatRel(edge: MapEdge, spots: ReadonlyMap<string, NodeSpot>): RelLine | null {
   const from = spots.get(edge.from)
   const to = spots.get(edge.to)
   if (!from || !to) {
     return null
   }
-  const ends = _relEnds(from, to, spots)
+  const ends = relEnds(from, to, spots)
   return {
     id: edge.id,
+    fromId: edge.from,
+    toId: edge.to,
     d: ends.d,
-    stroke: REL_STROKE,
-    gradId: null,
-    fromInk: REL_STROKE,
-    toInk: REL_STROKE,
     start: ends.start,
     end: ends.end,
     mid: ends.mid,
+    endAng: ends.endAng,
     label: edge.label,
   }
-}
-
-interface RelEnds {
-  readonly start: Point
-  readonly end: Point
-  readonly mid: Point
-  readonly d: string
-}
-
-// 按卡片相对方位选最短清晰路径：上下堆叠直连底→顶，回环边自动避开被占一侧，左右并排连右→左
-function _relEnds(from: NodeSpot, to: NodeSpot, spots: ReadonlyMap<string, NodeSpot>): RelEnds {
-  const cx1 = from.x + from.w * HALF
-  const cx2 = to.x + to.w * HALF
-  const y1 = from.y + from.h * HALF
-  const y2 = to.y + to.h * HALF
-  if (to.x >= from.x + from.w) {
-    const start = { x: from.x + from.w, y: y1 }
-    const end = { x: to.x - ARROW_GAP, y: y2 }
-    return { start, end, mid: _midPt(start, end), d: _curvePath(start, end) }
-  }
-  if (from.x >= to.x + to.w) {
-    const start = { x: from.x, y: y1 }
-    const end = { x: to.x + to.w + ARROW_GAP, y: y2 }
-    return { start, end, mid: _midPt(start, end), d: _curvePath(start, end) }
-  }
-  if (to.y < from.y + from.h) {
-    return _loopEnds(from, to, spots)
-  }
-  const x1 = cx1
-  const x2 = Math.abs(cx1 - cx2) <= ALIGN_SNAP ? cx1 : cx2
-  const start = { x: x1, y: from.y + from.h }
-  const end = { x: x2, y: to.y - ARROW_GAP }
-  return { start, end, mid: _midPt(start, end), d: _vertCurve(start, end) }
 }
 
 function _loopEnds(from: NodeSpot, to: NodeSpot, spots: ReadonlyMap<string, NodeSpot>): RelEnds {
@@ -235,6 +236,7 @@ function _loopEnds(from: NodeSpot, to: NodeSpot, spots: ReadonlyMap<string, Node
     start,
     end,
     mid: { x: midX, y: Math.round((y1 + y2) * HALF) },
+    endAng: left ? 0 : Math.PI,
     d: _cubicSvg(start, { x: outer, y: y1 }, { x: outer, y: y2 }, end),
   }
 }

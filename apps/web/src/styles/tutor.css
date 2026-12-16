@@ -438,9 +438,8 @@
   min-height: 40px;
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--ink-1) 14%, transparent);
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 6px 22px rgba(30, 26, 20, .09), inset 0 1px 0 rgba(255, 255, 255, .45);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .14);
   color: var(--ink-2);
   opacity: .76;
   position: relative;

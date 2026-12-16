@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { PARA_KIND } from '@easy-rss/shared'
 import type { CardMark, ExcerptMark, Para, ParaTrans, WordMark } from '@easy-rss/shared'
-import type { RailTarget } from '@/components/reader/SentRail'
 import { SentenceSpan } from '@/components/reader/SentenceSpan'
 import type { WordTap } from '@/components/reader/SentenceSpan'
 import { findSentHit } from '@/domain/studio/split'
@@ -26,8 +25,8 @@ export interface ParaBlockProps {
   readonly pulseSid: string | null
   readonly sweepSid: string | null
   readonly focusPara?: boolean
-  readonly onHover: (target: RailTarget | null) => void
-  readonly onWord: (tap: WordTap) => void
+  readonly onSentHover: (sid: string | null) => void
+  readonly onWordHover: (tap: WordTap | null) => void
   readonly onLocate: (nodeId: string) => void
   readonly onUnpin: (pid: string, sid: string, text: string) => void
   readonly onCard: (sid: string) => void
@@ -110,8 +109,8 @@ function SentenceList(props: ParaBlockProps): ReactElement {
             boardColor={hit?.color ?? null}
             pinned={props.sentPin[sent.sid]}
             phraseChunk={props.phraseChunk}
-            onHover={props.onHover}
-            onWord={props.onWord}
+            onSentHover={props.onSentHover}
+            onWordHover={props.onWordHover}
             onLocate={props.onLocate}
             onUnpin={props.onUnpin}
             onCard={props.onCard}

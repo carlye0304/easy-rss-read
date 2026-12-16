@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeActions, NodeVisual } from '@/components/board/MindCard'
 import type { EditValues } from '@/components/board/NodeParts'
@@ -7,8 +7,8 @@ import { TAG_TONE } from '@/domain/board'
 import * as ops from '@/store/board-ops'
 import type { TopicPlace } from '@/store/board-ops'
 import * as store from '@/store/board-store'
-import { usePanelFree } from '@/views/board/free/panelFree'
-import type { LiveRefs, PanelFreeOut } from '@/views/board/free/panelFree'
+import { BoardScene, usePanelFree } from '@/views/board/free/panelFree'
+import type { PanelFreeOut } from '@/views/board/free/panelFree'
 import { makeBatchOps, makeCardActions, makeListActions, runAutoGroup, submitTopic } from '@/views/board/panelActions'
 import type { BatchOps, CreatorState } from '@/views/board/panelActions'
 import { useBoardDrag } from '@/views/board/useBoardDrag'
@@ -22,7 +22,7 @@ export type { BatchOps, CreatorState }
 export interface PanelModel {
   readonly data: PanelData
   readonly drag: DragOut
-  readonly liveRefs: LiveRefs
+  readonly scene: BoardScene
   readonly liveInkRef: RefObject<HTMLCanvasElement | null>
   readonly shapeActive: boolean
   readonly nudged: boolean
@@ -45,7 +45,9 @@ export interface PanelModel {
 }
 
 export function useBoardPanel(): PanelModel {
-  const data = usePanelData()
+  const scene = _useScene()
+  const onLiveVp = useCallback((vp: PanelData['flip']['viewport'], live: boolean): void => { scene.setVp(vp, live) }, [scene])
+  const data = usePanelData(onLiveVp)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creator, setCreator] = useState<CreatorState | null>(null)
   const [nudged, setNudged] = useState(false)
@@ -55,23 +57,18 @@ export function useBoardPanel(): PanelModel {
     getVp: data.flip.getVp,
     canvasRef: data.canvasRef,
     worldRef: data.worldRef,
+    scene,
   })
-  const drag = _usePanelDrag(data, freeBox.shapeActive)
+  const drag = _usePanelDrag(data, freeBox.shapeActive, scene)
   const openCreator = _useCreator(data.nodes, setEditingId, setCreator)
-  const closePopup = useCallback((): void => {
-    setCreator(null)
-    setEditingId(null)
-  }, [])
-  const onSheetKey = _usePanelKeys(data, drag, creator !== null || editingId !== null, openCreator, closePopup)
+  const closePopup = _useClosePopup(setCreator, setEditingId)
   const baseCard = makeCardActions(data, drag, setCreator, setEditingId)
   const cardActions = useMemo(() => _wrapCardActs(baseCard, drag, freeBox), [baseCard, drag, freeBox])
-  const onCanvasDown = _useCanvasDown(freeBox, drag)
-  const onCrumb = _useCrumb(data.flip.captureFlip)
 
   return {
     data,
     drag,
-    liveRefs: freeBox.liveRefs,
+    scene,
     liveInkRef,
     shapeActive: freeBox.shapeActive,
     nudged,
@@ -80,11 +77,11 @@ export function useBoardPanel(): PanelModel {
     cardActions,
     outlineActions: makeListActions(drag, baseCard),
     batchOps: makeBatchOps(data, openCreator, baseCard.onStartEdit, freeBox.onSetShape),
-    onCanvasDown,
-    onSheetKey,
+    onCanvasDown: _useCanvasDown(freeBox, drag),
+    onSheetKey: _usePanelKeys(data, drag, creator !== null || editingId !== null, openCreator, closePopup),
     onAutoGroup: () => runAutoGroup(data.flip.captureFlip, setNudged),
     onNewRoot: () => openCreator(ops.TOPIC_PLACE.ROOT, data.snap.focusId),
-    onCrumb,
+    onCrumb: _useCrumb(data.flip.captureFlip),
     onToggleMulti: store.toggleMulti,
     onClearSel: store.clearSelect,
     onDropRel: (edgeId) => void ops.unlinkRelation(edgeId),
@@ -92,6 +89,22 @@ export function useBoardPanel(): PanelModel {
     onCreateTopic: (vals) => submitTopic(creator, vals, setCreator, data.flip.captureFlip),
     onCloseTopic: () => setCreator(null),
   }
+}
+
+function _useScene(): BoardScene {
+  const scene = useMemo(() => new BoardScene(), [])
+  useEffect(() => () => { scene.dispose() }, [scene])
+  return scene
+}
+
+function _useClosePopup(
+  setCreator: (next: CreatorState | null) => void,
+  setEditingId: (id: string | null) => void,
+): () => void {
+  return useCallback((): void => {
+    setCreator(null)
+    setEditingId(null)
+  }, [setCreator, setEditingId])
 }
 
 function _useCrumb(captureFlip: () => void): (id: string | null) => void {
@@ -154,7 +167,7 @@ function _useCreator(
   )
 }
 
-function _usePanelDrag(data: PanelData, shapeActive: boolean): DragOut {
+function _usePanelDrag(data: PanelData, shapeActive: boolean, scene: BoardScene): DragOut {
   return useBoardDrag({
     nodes: data.nodes,
     view: data.viewMode,
@@ -163,6 +176,7 @@ function _usePanelDrag(data: PanelData, shapeActive: boolean): DragOut {
     getVp: data.flip.getVp,
     liveVp: data.flip.liveVp,
     commitVp: data.flip.commitVp,
+    scene,
     shapeActive,
     canvasRef: data.canvasRef,
     worldRef: data.worldRef,

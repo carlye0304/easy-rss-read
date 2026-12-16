@@ -8,8 +8,9 @@ const TEMP_PREFIX = 'tmp-node-'
 const SIZE_MIN = 44
 const SIZE_MAX = 2400
 const RAND_MAX = 1000
+const nodeRev = new Map<string, number>()
 
-// 自由定位节点：松手即停留在画布精确坐标，不再被强制吸回树形列
+// 自由定位节点：松手即停留在画布精确坐标，带版本门禁防慢网络回弹
 export async function placeFreeNode(nodeId: string, x: number, y: number): Promise<void> {
   const view = store.boardStore.get().view
   if (!view) {
@@ -18,11 +19,15 @@ export async function placeFreeNode(nodeId: string, x: number, y: number): Promi
   const rx = Math.round(x)
   const ry = Math.round(y)
   const patch: NodeEdit = { x: rx, y: ry, free: true, inbox: false }
+  const rev = _bumpRev(nodeId)
   store.patchLocalNode(nodeId, patch)
   if (nodeId.startsWith(TEMP_PREFIX)) {
     return
   }
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
+  const saved = await api.editNode(view.board.id, nodeId, patch)
+  if (nodeRev.get(nodeId) === rev) {
+    store.replaceLocal(saved)
+  }
 }
 
 export async function resizeNode(nodeId: string, box: NodeBox): Promise<void> {
@@ -38,11 +43,15 @@ export async function resizeNode(nodeId: string, box: NodeBox): Promise<void> {
     free: true,
     inbox: false,
   }
+  const rev = _bumpRev(nodeId)
   store.patchLocalNode(nodeId, patch)
   if (nodeId.startsWith(TEMP_PREFIX)) {
     return
   }
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
+  const saved = await api.editNode(view.board.id, nodeId, patch)
+  if (nodeRev.get(nodeId) === rev) {
+    store.replaceLocal(saved)
+  }
 }
 
 export async function resetNodeSize(nodeId: string): Promise<void> {
@@ -51,11 +60,15 @@ export async function resetNodeSize(nodeId: string): Promise<void> {
     return
   }
   const patch: NodeEdit = { w: null, h: null }
+  const rev = _bumpRev(nodeId)
   store.patchLocalNode(nodeId, patch)
   if (nodeId.startsWith(TEMP_PREFIX)) {
     return
   }
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
+  const saved = await api.editNode(view.board.id, nodeId, patch)
+  if (nodeRev.get(nodeId) === rev) {
+    store.replaceLocal(saved)
+  }
 }
 
 // 拖拽绘形松手即时乐观创建空文本节点（零占位文字、零网络等待、单次 POST 合并）
@@ -111,6 +124,12 @@ export async function saveEdgeLabel(edgeId: string, label: string): Promise<void
     return
   }
   store.applyView(await api.editEdge(view.board.id, edgeId, label))
+}
+
+function _bumpRev(id: string): number {
+  const next = (nodeRev.get(id) ?? 0) + 1
+  nodeRev.set(id, next)
+  return next
 }
 
 function _clampSize(val: number): number {

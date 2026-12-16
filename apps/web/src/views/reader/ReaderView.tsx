@@ -1,17 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ReactElement, RefObject } from 'react'
 import { ParaBlock } from '@/components/reader/ParaBlock'
-import type { ParaBlockProps } from '@/components/reader/ParaBlock'
 import { indexNodeHits } from '@/domain/studio/split'
 import type { HitIndex } from '@/domain/studio/split'
 import { indexMarks } from '@/domain/words'
 import { useApp } from '@/store/app-store'
 import { revealNode, useBoard } from '@/store/board-store'
-import { activeParas, toggleSentPin, useReader } from '@/store/reader-store'
-import { closeLook, lookupAt, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
+import { activeParas, setHoverSid, toggleSentPin, useReader } from '@/store/reader-store'
+import { closeLook, toggleCardAt, toggleExcerptAt } from '@/store/study-actions'
 import { ReaderGuideEnd, ReaderGuideTop } from '@/views/reader/ReaderGuide'
 import { ArticleInkHost, ReaderOverlays } from '@/views/reader/ReaderOverlays'
-import { useRailHover } from '@/views/reader/useRailHover'
+import { setHoverWord } from '@/views/reader/readSel'
 import { trackScroll, useReaderPos } from '@/views/reader/useReaderScroll'
 import type { AnchorSnap } from '@/views/reader/useReaderScroll'
 
@@ -29,7 +28,6 @@ export function ReaderView({ onLocateNode }: ReaderViewProps): ReactElement {
   const anchorRef = useRef<AnchorSnap | null>(null)
   const lockRef = useRef(0)
   const [zoomSrc, setZoomSrc] = useState<string | null>(null)
-  const rail = useRailHover()
   const boardId = _pickBoardId(board.view?.board.id, board.board?.id, app.prefs.boardId)
   const hits = _useHits(board.view?.nodes, snap.detail?.id, board.board?.color)
 
@@ -59,7 +57,6 @@ export function ReaderView({ onLocateNode }: ReaderViewProps): ReactElement {
       hits={hits}
       bilingual={app.prefs.bilingual}
       hasLook={Boolean(snap.look)}
-      rail={rail}
       zoomSrc={zoomSrc}
       setZoomSrc={setZoomSrc}
       viewRef={viewRef}
@@ -78,7 +75,6 @@ interface SectionProps {
   readonly hits: HitIndex
   readonly bilingual: boolean
   readonly hasLook: boolean
-  readonly rail: ReturnType<typeof useRailHover>
   readonly zoomSrc: string | null
   readonly setZoomSrc: (src: string | null) => void
   readonly viewRef: RefObject<HTMLDivElement | null>
@@ -93,7 +89,10 @@ function ReaderSection(props: SectionProps): ReactElement {
     <section
       className="reader"
       aria-label="Reading"
-      onMouseLeave={() => { props.rail.onHover(null) }}
+      onMouseLeave={() => {
+        setHoverSid(null)
+        setHoverWord(null)
+      }}
       onClick={() => { if (props.hasLook) { closeLook() } }}
     >
       <div
@@ -115,7 +114,6 @@ function ReaderSection(props: SectionProps): ReactElement {
           boardId={props.boardId}
           hits={props.hits}
           bilingual={props.bilingual}
-          onHover={props.rail.onHover}
           onLocate={(nodeId) => {
             revealNode(nodeId)
             props.onLocateNode?.(nodeId)
@@ -127,9 +125,7 @@ function ReaderSection(props: SectionProps): ReactElement {
         detail={props.detail}
         boardId={props.boardId}
         hits={props.hits}
-        rail={props.rail.target}
         zoomSrc={props.zoomSrc}
-        onHold={props.rail.onHold}
         onCloseLook={closeLook}
         onCloseZoom={() => { props.setZoomSrc(null) }}
       />
@@ -142,7 +138,6 @@ interface BodyProps {
   readonly boardId: string | null
   readonly hits: HitIndex
   readonly bilingual: boolean
-  readonly onHover: ParaBlockProps['onHover']
   readonly onLocate: (nodeId: string) => void
   readonly onZoom: (src: string) => void
 }
@@ -179,8 +174,8 @@ function ArticleBody(props: BodyProps): ReactElement {
           pulseSid={snap.pulseSid}
           sweepSid={snap.sweepSid}
           focusPara={focusPid === para.pid}
-          onHover={props.onHover}
-          onWord={_openWord}
+          onSentHover={setHoverSid}
+          onWordHover={setHoverWord}
           onLocate={props.onLocate}
           onUnpin={_unpinSent}
           onCard={_cardSent}
@@ -220,16 +215,6 @@ function _isCleanOn(detail: LoadedArt | null): boolean {
 
 function _noop(): void {
   // 工作台顶栏常驻，不需要随滚隐去
-}
-
-const _openWord: ParaBlockProps['onWord'] = (tap) => {
-  void lookupAt({
-    word: tap.word,
-    sid: tap.sid,
-    pid: tap.pid,
-    sentence: tap.sentence,
-    box: { top: tap.top, left: tap.left, width: tap.width, bottom: tap.bottom },
-  })
 }
 
 function _unpinSent(pid: string, sid: string, text: string): void {
