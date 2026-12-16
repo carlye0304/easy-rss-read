@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'easy-rss-shell-v4'
+const SHELL_CACHE = 'easy-rss-shell-v5'
 const DATA_CACHE = 'easy-rss-data-v1'
 const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon.svg']
 
