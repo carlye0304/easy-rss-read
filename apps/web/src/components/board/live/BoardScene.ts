@@ -42,6 +42,7 @@ const DEF_INK = '#8E9BAE'
 const DEF_ACCENT = '#7AA2F7'
 const REL_ALPHA = 0.52
 const TREE_ALPHA = 0.45
+const HIT_SCREEN = 12
 
 // 双层 Canvas2D 场景引擎：拖拽只重绘 1-3 条热边、平移缩放走 GPU 过扫描缓存、连线标签纯 transform 零布局
 export class BoardScene {
@@ -116,30 +117,50 @@ export class BoardScene {
     treeEdges: readonly TreeEdge[],
     relEdges: readonly RelLine[],
   ): void {
+    if (this.data.spots === spots && this.data.treeEdges === treeEdges && this.data.relEdges === relEdges) {
+      return
+    }
     this.data = { ...this.data, spots, treeEdges, relEdges }
     this._schedule(true, this.live !== null)
   }
 
   setStrokes(strokes: readonly InkStroke[]): void {
+    if (this.data.strokes === strokes) {
+      return
+    }
     this.data = { ...this.data, strokes }
     this._schedule(true, false)
   }
 
   setHiddenInk(hidden: ReadonlySet<string>): void {
+    if (this.hiddenInk === hidden || (this.hiddenInk.size === 0 && hidden.size === 0)) {
+      return
+    }
     this.hiddenInk = hidden
     this._schedule(true, false)
   }
 
   setVp(next: Viewport, live = false): void {
     this.vp = next
+    if (!this.dirtyBase && this.bakedVp && _sameVp(this.bakedVp, next)) {
+      if (this.baseEl) {
+        this.baseEl.style.transform = ''
+      }
+      this._syncFxOnly()
+      return
+    }
     if (live && this.bakedVp && fitsOverscan(this.bakedVp, next, this.width, this.height)) {
       transformBase(this.baseEl, this.bakedVp, next)
-      if (this.live !== null || _hasFx(this.fx)) {
-        this._schedule(false, true)
-      }
+      this._syncFxOnly()
       return
     }
     this._schedule(true, this.live !== null || _hasFx(this.fx))
+  }
+
+  private _syncFxOnly(): void {
+    if (this.live !== null || _hasFx(this.fx)) {
+      this._schedule(false, true)
+    }
   }
 
   setLiveNode(live: LiveOverride | null): void {
@@ -187,7 +208,8 @@ export class BoardScene {
       return null
     }
     const worldPt = screenToWorld(client, { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, this.vp)
-    return hitRelEdge(worldPt, this.data.relEdges)
+    const tol = HIT_SCREEN / (this.vp.scale || 1)
+    return hitRelEdge(worldPt, this.data.relEdges, tol)
   }
 
   flushNow(): void {
@@ -256,4 +278,8 @@ export class BoardScene {
 
 function _hasFx(fx: FxState): boolean {
   return fx.guides.length > 0 || fx.wire !== null || fx.shape !== null || fx.marquee !== null || fx.eraser !== null
+}
+
+function _sameVp(a: Viewport, b: Viewport): boolean {
+  return a.x === b.x && a.y === b.y && a.scale === b.scale
 }

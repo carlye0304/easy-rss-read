@@ -1,12 +1,5 @@
 import type { Board, BoardList, BoardView, MapNode } from '@easy-rss/shared'
-import {
-  CURRENT_BOARD,
-  createBoard,
-  editNode,
-  fetchBoard,
-  fetchBoards,
-  nodeToCard,
-} from '@/api/boards'
+import { CURRENT_BOARD, createBoard, editNode, fetchBoard, fetchBoards, nodeToCard } from '@/api/boards'
 import { dedupeOrder, hasCycle, openPathIds } from '@/domain/tree/forest'
 import { appStore, setPrefs } from '@/store/app-store'
 import { createStore, useStore } from '@/store/core'
@@ -147,6 +140,9 @@ export function revealNode(nodeId: string): void {
 export function selectNode(nodeId: string, additive: boolean): void {
   const snap = boardStore.get()
   if (!additive && !snap.multi) {
+    if (_isOnlySel(snap, nodeId)) {
+      return
+    }
     boardStore.set({ selectedId: nodeId, selectedIds: [nodeId], mountId: nodeId })
     return
   }
@@ -159,22 +155,24 @@ export function selectNode(nodeId: string, additive: boolean): void {
 export function selectBox(nodeIds: readonly string[]): void {
   const snap = boardStore.get()
   const nextIds = dedupeOrder(nodeIds)
+  if (_sameIds(snap.selectedIds, nextIds)) {
+    return
+  }
   boardStore.set({ selectedIds: nextIds, selectedId: nextIds[0] ?? snap.mountId })
 }
 
 export function clearSelect(): void {
   const snap = boardStore.get()
+  if (snap.selectedIds.length === 0 && snap.selectedId === snap.mountId && !snap.multi) {
+    return
+  }
   boardStore.set({ selectedIds: [], selectedId: snap.mountId, multi: false })
 }
 
 export function toggleMulti(): void {
   const snap = boardStore.get()
   const next = !snap.multi
-  boardStore.set({
-    multi: next,
-    selectedIds: next ? snap.selectedIds : [],
-    selectedId: next ? snap.selectedId : snap.mountId,
-  })
+  boardStore.set({ multi: next, selectedIds: next ? snap.selectedIds : [], selectedId: next ? snap.selectedId : snap.mountId })
 }
 
 export function focusBranch(nodeId: string | null): void {
@@ -291,4 +289,12 @@ function _patchBoards(boards: readonly Board[], saved: Board): readonly Board[] 
   return boards.some((item) => item.id === saved.id)
     ? boards.map((item) => (item.id === saved.id ? saved : item))
     : [saved, ...boards]
+}
+
+function _isOnlySel(snap: BoardSnap, id: string): boolean {
+  return snap.selectedId === id && snap.mountId === id && snap.selectedIds.length === 1 && snap.selectedIds[0] === id
+}
+
+function _sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, idx) => id === b[idx])
 }

@@ -1,20 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react'
-import type {
-  CSSProperties,
-  MouseEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactElement,
-  RefObject,
-} from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent, ReactElement, RefObject } from 'react'
 import { NODE_SHAPE } from '@easy-rss/shared'
 import type { Anchor, MapNode } from '@easy-rss/shared'
-import {
-  CollapsePill,
-  InlineEditor,
-  MountBadges,
-  OriginDots,
-  buildNodeClass,
-} from '@/components/board/NodeParts'
+import { CollapsePill, InlineEditor, MountBadges, OriginDots, buildNodeClass } from '@/components/board/NodeParts'
 import type { EditValues, NodeVisual } from '@/components/board/NodeParts'
 import { cardView, nodeOrigins, tagVar } from '@/domain/board'
 import type { NodeBox } from '@/domain/board'
@@ -50,12 +38,9 @@ interface CardStyle extends CSSProperties {
 
 const PX = 'px'
 const RESIZE_OBS = 'ResizeObserver'
-const CORNERS: readonly ResizeDir[] = Object.freeze([
-  RESIZE_DIR.NW,
-  RESIZE_DIR.NE,
-  RESIZE_DIR.SW,
-  RESIZE_DIR.SE,
-])
+const CORNERS: readonly ResizeDir[] = Object.freeze([RESIZE_DIR.NW, RESIZE_DIR.NE, RESIZE_DIR.SW, RESIZE_DIR.SE])
+const obsHandlers = new WeakMap<Element, () => void>()
+let sharedObs: ResizeObserver | null = null
 
 export const MindCard = memo(function MindCardInner({ spot, state, actions }: MindCardProps): ReactElement {
   const { node } = spot
@@ -78,7 +63,7 @@ export const MindCard = memo(function MindCardInner({ spot, state, actions }: Mi
       aria-expanded={spot.hidden > 0 ? !node.collapsed : undefined}
       aria-label={info.title || info.copy}
       className={buildNodeClass(state, { frameHead: spot.frameHead })}
-      style={_cardStyle(spot, box, state.shiftY)}
+      style={_cardStyle(spot, box, state.shiftY, state.editing)}
       onClick={(ev: MouseEvent<HTMLDivElement>) => {
         ev.stopPropagation()
         if (!state.editing) {
@@ -103,7 +88,16 @@ export const MindCard = memo(function MindCardInner({ spot, state, actions }: Mi
 }, _sameCard)
 
 function _sameCard(prev: MindCardProps, next: MindCardProps): boolean {
-  return prev.spot === next.spot && prev.actions === next.actions && _sameVis(prev.state, next.state)
+  return prev.actions === next.actions && _sameSpot(prev.spot, next.spot) && _sameVis(prev.state, next.state)
+}
+
+function _sameSpot(a: NodeSpot, b: NodeSpot): boolean {
+  if (a === b) {
+    return true
+  }
+  const sameBox = a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+  const sameMeta = a.depth === b.depth && a.frameHead === b.frameHead && a.kids === b.kids && a.hidden === b.hidden
+  return a.node === b.node && sameBox && sameMeta
 }
 
 function _sameVis(a: NodeVisual, b: NodeVisual): boolean {
@@ -127,15 +121,13 @@ function DiamondBg(): ReactElement {
   )
 }
 
-function ResizeHandles({
-  nodeId,
-  onDown,
-  onReset,
-}: {
+interface HandleProps {
   readonly nodeId: string
   readonly onDown: (id: string, dir: ResizeDir, ev: ReactPointerEvent<HTMLElement>) => void
   readonly onReset?: (id: string) => void
-}): ReactElement {
+}
+
+function ResizeHandles({ nodeId, onDown, onReset }: HandleProps): ReactElement {
   return (
     <>
       {CORNERS.map((dir) => (
@@ -236,36 +228,57 @@ function useCardHeight(
   onHeight: (id: string, h: number) => void,
 ): void {
   const reportRef = useRef(onHeight)
+  const lastHRef = useRef(0)
   reportRef.current = onHeight
 
   useLayoutEffect(() => {
-    if (skip || !ref.current) {
-      return
-    }
-    const h = Math.round(ref.current.offsetHeight)
-    if (h > 0) {
-      reportRef.current(nodeId, h)
+    if (!skip && ref.current) {
+      _emitHeight(ref.current, nodeId, lastHRef, reportRef.current)
     }
   }, [ref, nodeId, skip])
 
   useEffect(() => {
     const el = ref.current
-    if (skip || !el || !(RESIZE_OBS in globalThis)) {
+    const obs = skip || !el ? null : _getSharedObs()
+    if (!el || !obs) {
       return undefined
     }
-    const obs = new ResizeObserver(() => {
-      const h = Math.round(el.offsetHeight)
-      if (h > 0) {
-        reportRef.current(nodeId, h)
-      }
-    })
+    obsHandlers.set(el, () => _emitHeight(el, nodeId, lastHRef, reportRef.current))
     obs.observe(el)
-    return () => obs.disconnect()
+    return () => {
+      obsHandlers.delete(el)
+      obs.unobserve(el)
+    }
   }, [ref, nodeId, skip])
 }
 
-function _cardStyle(spot: NodeSpot, box: NodeBox, shiftY: number): CardStyle {
-  const fixedH = spot.node.h !== null || box.h !== spot.h
+function _getSharedObs(): ResizeObserver | null {
+  if (sharedObs || !(RESIZE_OBS in globalThis)) {
+    return sharedObs
+  }
+  sharedObs = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      obsHandlers.get(entry.target)?.()
+    }
+  })
+  return sharedObs
+}
+
+function _emitHeight(
+  el: HTMLDivElement,
+  nodeId: string,
+  lastHRef: { current: number },
+  report: (id: string, h: number) => void,
+): void {
+  const h = Math.round(el.offsetHeight)
+  if (h > 0 && h !== lastHRef.current) {
+    lastHRef.current = h
+    report(nodeId, h)
+  }
+}
+
+function _cardStyle(spot: NodeSpot, box: NodeBox, shiftY: number, editing: boolean): CardStyle {
+  const fixedH = !editing && (spot.node.h !== null || box.h !== spot.h)
   return {
     left: `${String(box.x)}${PX}`,
     top: `${String(box.y)}${PX}`,

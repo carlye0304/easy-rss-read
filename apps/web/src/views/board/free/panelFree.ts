@@ -1,11 +1,12 @@
+import { useMemo } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeShape } from '@easy-rss/shared'
 import { BoardScene } from '@/components/board/live/BoardScene'
-import type { LayerDir } from '@/domain/board'
+import type { LayerDir, NodeBox } from '@/domain/board'
 import type { NodeSpot } from '@/domain/tree/layout'
 import type { Viewport } from '@/domain/tree/viewport'
 import * as freeOps from '@/store/canvas/canvas-ops'
-import { setShapeTool, useInk } from '@/store/canvas/ink-store'
+import { setShapeTool, useInkTool } from '@/store/canvas/ink-store'
 import { useToolKeys } from '@/views/board/free/toolKeys'
 import { useDrawShape } from '@/views/board/free/useDrawShape'
 import { useFreeBox } from '@/views/board/free/useFreeBox'
@@ -32,7 +33,7 @@ export interface PanelFreeOut extends FreeBoxOut {
 }
 
 export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
-  const ink = useInk()
+  const tool = useInkTool()
   const { scene } = input
   useToolKeys(true)
 
@@ -41,29 +42,65 @@ export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
     getVp: input.getVp,
     worldRef: input.worldRef,
     scene,
-    onPlace: (id, x, y) => { void freeOps.placeFreeNode(id, x, y) },
-    onResize: (id, box) => { void freeOps.resizeNode(id, box) },
-    onResetSize: (id) => { void freeOps.resetNodeSize(id) },
+    onPlace: _onPlace,
+    onResize: _onResize,
+    onResetSize: _onResetSize,
   })
 
   const onDrawDown = useDrawShape({
-    shape: ink.shape,
-    locked: ink.locked,
+    shape: tool.shape,
+    locked: tool.locked,
     spots: input.spots,
     getVp: input.getVp,
     canvasRef: input.canvasRef,
     scene,
-    onCommit: (shape, box) => { void freeOps.addDrawnShape(shape, box) },
-    onResetTool: () => { setShapeTool(null) },
+    onCommit: _onCommit,
+    onResetTool: _onResetTool,
   })
 
-  return {
-    ...freeBox,
-    shapeActive: ink.shape !== null,
-    scene,
-    onDrawDown,
-    onSetShape: (id, shape) => { void freeOps.setNodeShape(id, shape) },
-    onLayer: (id, dir) => { void freeOps.moveNodeLayer(id, dir) },
-    onEditRel: (edgeId, label) => { void freeOps.saveEdgeLabel(edgeId, label) },
-  }
+  const shapeActive = tool.shape !== null
+  return useMemo(
+    (): PanelFreeOut => ({
+      ...freeBox,
+      shapeActive,
+      scene,
+      onDrawDown,
+      onSetShape: _onSetShape,
+      onLayer: _onLayer,
+      onEditRel: _onEditRel,
+    }),
+    [freeBox, shapeActive, scene, onDrawDown],
+  )
+}
+
+function _onPlace(id: string, x: number, y: number): void {
+  void freeOps.placeFreeNode(id, x, y)
+}
+
+function _onResize(id: string, box: NodeBox): void {
+  void freeOps.resizeNode(id, box)
+}
+
+function _onResetSize(id: string): void {
+  void freeOps.resetNodeSize(id)
+}
+
+function _onCommit(shape: NodeShape, box: NodeBox): void {
+  void freeOps.addDrawnShape(shape, box)
+}
+
+function _onResetTool(): void {
+  setShapeTool(null)
+}
+
+function _onSetShape(id: string, shape: NodeShape): void {
+  void freeOps.setNodeShape(id, shape)
+}
+
+function _onLayer(id: string, dir: LayerDir): void {
+  void freeOps.moveNodeLayer(id, dir)
+}
+
+function _onEditRel(edgeId: string, label: string): void {
+  void freeOps.saveEdgeLabel(edgeId, label)
 }

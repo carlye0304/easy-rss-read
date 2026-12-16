@@ -44,6 +44,13 @@ export interface PanelModel {
   readonly onCloseTopic: () => void
 }
 
+interface CardActCtx {
+  readonly base: NodeActions
+  readonly drag: DragOut
+  readonly freeBox: PanelFreeOut
+  readonly selSet: ReadonlySet<string>
+}
+
 export function useBoardPanel(): PanelModel {
   const scene = _useScene()
   const onLiveVp = useCallback((vp: PanelData['flip']['viewport'], live: boolean): void => { scene.setVp(vp, live) }, [scene])
@@ -57,7 +64,7 @@ export function useBoardPanel(): PanelModel {
   const openCreator = _useCreator(data.nodes, setEditingId, setCreator)
   const closePopup = _useClosePopup(setCreator, setEditingId)
   const baseCard = makeCardActions(data, drag, setCreator, setEditingId)
-  const cardActions = useMemo(() => _wrapCardActs(baseCard, drag, freeBox, data.selSet), [baseCard, drag, freeBox, data.selSet])
+  const cardActions = _useCardActs({ base: baseCard, drag, freeBox, selSet: data.selSet })
   const hasPopup = creator !== null || editingId !== null
   const onSheetKey = _usePanelKeys(data, drag, { hasPopup, openCreator, closePopup, onLayer: freeBox.onLayer })
   const visualOf = _useVisualFn(data, drag, editingId)
@@ -74,8 +81,8 @@ export function useBoardPanel(): PanelModel {
     creator,
     visualOf,
     cardActions,
-    outlineActions: makeListActions(drag, baseCard),
-    batchOps: makeBatchOps(data, openCreator, baseCard.onStartEdit, freeActs),
+    outlineActions: makeListActions(drag, cardActions),
+    batchOps: makeBatchOps(data, openCreator, cardActions.onStartEdit, freeActs),
     onCanvasDown,
     onSheetKey,
     onAutoGroup: () => runAutoGroup(data.flip.captureFlip, setNudged),
@@ -83,11 +90,15 @@ export function useBoardPanel(): PanelModel {
     onCrumb,
     onToggleMulti: store.toggleMulti,
     onClearSel: store.clearSelect,
-    onDropRel: (edgeId) => void ops.unlinkRelation(edgeId),
+    onDropRel: _onDropRel,
     onEditRel: freeBox.onEditRel,
     onCreateTopic: (vals) => submitTopic(creator, vals, setCreator, data.flip.captureFlip),
     onCloseTopic: () => setCreator(null),
   }
+}
+
+function _onDropRel(edgeId: string): void {
+  void ops.unlinkRelation(edgeId)
 }
 
 function _useFreeTools(data: PanelData, scene: BoardScene): PanelFreeOut {
@@ -139,27 +150,36 @@ function _useCanvasDown(
   )
 }
 
-function _wrapCardActs(
-  base: NodeActions,
-  drag: DragOut,
-  freeBox: PanelFreeOut,
-  selSet: ReadonlySet<string>,
-): NodeActions {
-  return {
-    ...base,
-    onStartDrag: (id, ev) => {
-      if (freeBox.shapeActive && !selSet.has(id)) {
-        return
-      }
-      if (ev.shiftKey) {
-        drag.onCardDown(id, ev)
-        return
-      }
-      freeBox.startFreeDrag(id, ev)
-    },
-    onResizeDown: freeBox.onResizeDown,
-    onResetSize: freeBox.onResetSize,
-  }
+// 保持 cardActions 引用在整张画板生命周期内恒定，确保未变更卡片的 React.memo 100% 命中
+function _useCardActs(ctx: CardActCtx): NodeActions {
+  const ctxRef = useRef(ctx)
+  ctxRef.current = ctx
+  return useMemo(
+    (): NodeActions => ({
+      onPick: (id, additive) => ctxRef.current.base.onPick(id, additive),
+      onStartDrag: (id, ev) => {
+        const cur = ctxRef.current
+        if (cur.freeBox.shapeActive && !cur.selSet.has(id)) {
+          return
+        }
+        if (ev.shiftKey) {
+          cur.drag.onCardDown(id, ev)
+          return
+        }
+        cur.freeBox.startFreeDrag(id, ev)
+      },
+      onResizeDown: (id, dir, ev) => ctxRef.current.freeBox.onResizeDown(id, dir, ev),
+      onResetSize: (id) => ctxRef.current.freeBox.onResetSize(id),
+      onStartWire: (id, ev) => ctxRef.current.base.onStartWire(id, ev),
+      onFold: (id) => ctxRef.current.base.onFold(id),
+      onOpenSrc: (anchor) => ctxRef.current.base.onOpenSrc(anchor),
+      onStartEdit: (id) => ctxRef.current.base.onStartEdit(id),
+      onSaveEdit: (id, vals) => ctxRef.current.base.onSaveEdit(id, vals),
+      onStopEdit: () => ctxRef.current.base.onStopEdit(),
+      onHeight: (id, h) => ctxRef.current.base.onHeight(id, h),
+    }),
+    [],
+  )
 }
 
 function _useCreator(

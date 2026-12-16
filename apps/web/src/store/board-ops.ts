@@ -1,16 +1,18 @@
-import { EDGE_KIND, NODE_KIND } from '@easy-rss/shared'
-import type { BoardView, MapNode, NodeEdit } from '@easy-rss/shared'
+import { EDGE_KIND } from '@easy-rss/shared'
+import type { BoardView, MapEdge, MapNode } from '@easy-rss/shared'
 import * as api from '@/api/boards'
-import { saveCard } from '@/api/study'
 import { cardView } from '@/domain/board'
 import * as batch from '@/domain/tree/batch'
-import type { CardJob, TopicDraft, TopicPlace } from '@/domain/tree/batch'
+import type { TopicDraft, TopicPlace } from '@/domain/tree/batch'
 import { bucketTree, dedupeOrder, hasCycle, pickRoots } from '@/domain/tree/forest'
 import { applyLocalMove, stepMove } from '@/domain/tree/moves'
 import type { MoveSlot, TreeAct } from '@/domain/tree/moves'
 import { showUndo } from '@/store/app-store'
 import * as store from '@/store/board-store'
-import { loadReview } from '@/store/review-store'
+import * as edgeFl from '@/store/canvas/edge-flight'
+import * as nodeFl from '@/store/canvas/node-flight'
+import * as sync from '@/store/canvas/tree-sync'
+import { restoreBoard, runCardJobs, seqEach } from '@/store/canvas/tree-undo'
 
 export const TOPIC_PLACE = batch.TOPIC_PLACE
 export type { TopicDraft, TopicPlace }
@@ -30,122 +32,103 @@ export async function createTopic(draft: TopicDraft): Promise<MapNode | null> {
   if (!view || !clean) {
     return null
   }
-  const slot = batch.topicSlot(view.nodes, snap.focusId, draft)
-  if (slot.parentId) {
-    await _ensureOpen(view, slot.parentId)
-  }
-  const saved = await api.addNode(view.board.id, {
-    kind: NODE_KIND.TOPIC,
-    cardTitle: clean,
-    text: '',
-    note: draft.note.trim(),
-    tagColor: draft.tagColor,
-    ...(slot.parentId ? { parentId: slot.parentId } : { x: 0, y: 0 }),
-    ...(slot.index !== undefined ? { sortOrder: slot.index } : {}),
-  })
-  store.commitView(await api.fetchBoard(view.board.id), saved.node.id)
-  return saved.node
+  const rawSlot = batch.topicSlot(view.nodes, snap.focusId, draft)
+  const parentId = rawSlot.parentId ? nodeFl.aliasNodeId(rawSlot.parentId) : null
+  const slot: MoveSlot = { ...rawSlot, parentId }
+  const wasClosed = Boolean(parentId && view.nodes.find((item) => item.id === parentId)?.collapsed)
+  const tempId = sync.insertTopicNode(view, clean, draft, slot)
+  return sync.syncNewTopic(view.board.id, tempId, clean, draft, { slot, wasClosed })
 }
 
 export async function saveNodeEdit(nodeId: string, form: NodeForm): Promise<void> {
-  const view = store.boardStore.get().view
-  if (!view) {
-    return
-  }
-  const patch: NodeEdit = {
+  await sync.patchBoardNode(nodeId, {
     cardTitle: form.cardTitle.trim(),
     note: form.note.trim(),
     tagColor: form.tagColor,
-  }
-  store.patchLocalNode(nodeId, patch)
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, patch))
+  })
 }
 
 export async function toggleFold(nodeId: string): Promise<void> {
   const snap = store.boardStore.get()
   const view = snap.view
-  const target = view?.nodes.find((item) => item.id === nodeId)
-  const kids = view ? (bucketTree(view.nodes).get(nodeId) ?? []) : []
+  const targetId = nodeFl.aliasNodeId(nodeId)
+  const target = view?.nodes.find((item) => item.id === targetId)
+  const kids = view ? (bucketTree(view.nodes).get(targetId) ?? []) : []
   if (!view || !target || kids.length === 0) {
     return
   }
   const nextClosed = !target.collapsed
   if (nextClosed) {
-    const pruned = batch.pruneClosedSel(view.nodes, nodeId, snap.selectedIds, snap.mountId)
+    const pruned = batch.pruneClosedSel(view.nodes, targetId, snap.selectedIds, snap.mountId)
     store.boardStore.set({
       selectedIds: pruned.selectedIds,
       selectedId: pruned.selectedIds[0] ?? pruned.mountId,
       mountId: pruned.mountId,
     })
   }
-  store.patchLocalNode(nodeId, { collapsed: nextClosed })
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, { collapsed: nextClosed }))
+  await sync.patchBoardNode(targetId, { collapsed: nextClosed })
 }
 
 export async function toggleFrame(nodeId: string): Promise<void> {
   const view = store.boardStore.get().view
-  const target = view?.nodes.find((item) => item.id === nodeId)
+  const targetId = nodeFl.aliasNodeId(nodeId)
+  const target = view?.nodes.find((item) => item.id === targetId)
   if (!view || !target) {
     return
   }
-  const nextFrame = !target.isFrame
-  store.patchLocalNode(nodeId, { isFrame: nextFrame })
-  store.replaceLocal(await api.editNode(view.board.id, nodeId, { isFrame: nextFrame }))
+  await sync.patchBoardNode(targetId, { isFrame: !target.isFrame })
 }
 
 export async function relocateNode(nodeId: string, slot: MoveSlot): Promise<void> {
   const view = store.boardStore.get().view
-  if (!view || hasCycle(view.nodes, nodeId, slot.parentId)) {
+  const targetId = nodeFl.aliasNodeId(nodeId)
+  const pid = slot.parentId ? nodeFl.aliasNodeId(slot.parentId) : null
+  const cleanSlot: MoveSlot = { ...slot, parentId: pid }
+  if (!view || hasCycle(view.nodes, targetId, pid)) {
     return
   }
   const prev = view
-  store.boardStore.set({ view: { ...view, nodes: applyLocalMove(view.nodes, nodeId, slot) } })
-  try {
-    if (slot.parentId) {
-      await _ensureOpen(prev, slot.parentId)
+  const wasClosed = Boolean(pid && view.nodes.find((item) => item.id === pid)?.collapsed)
+  const rev = nodeFl.bumpTreeRev()
+  store.boardStore.set({ view: { ...view, nodes: applyLocalMove(view.nodes, targetId, cleanSlot) } })
+  if (nodeFl.moveTempNode(targetId, cleanSlot)) {
+    if (wasClosed && pid) {
+      void sync.openAsyncParent(prev.board.id, pid)
     }
-    store.applyView(await api.moveNode(prev.board.id, nodeId, slot))
-  } catch {
-    store.applyView(prev)
+    return
   }
+  await sync.syncRelocate(prev, targetId, cleanSlot, wasClosed, rev)
 }
 
 export async function stepTreeNode(nodeId: string, act: TreeAct): Promise<boolean> {
   const view = store.boardStore.get().view
-  const slot = view ? stepMove(view.nodes, nodeId, act) : null
+  const targetId = nodeFl.aliasNodeId(nodeId)
+  const slot = view ? stepMove(view.nodes, targetId, act) : null
   if (!slot) {
     return false
   }
-  await relocateNode(nodeId, slot)
+  await relocateNode(targetId, slot)
   return true
 }
 
 export async function tagSelected(tagColor: string, fallbackId: string | null = null): Promise<void> {
   const snap = store.boardStore.get()
   const view = snap.view
-  const ids = batch.targetIds(snap.selectedIds, fallbackId)
+  const ids = dedupeOrder(batch.targetIds(snap.selectedIds, fallbackId).map(nodeFl.aliasNodeId))
   if (!view || ids.length === 0) {
     return
   }
-  const set = new Set(ids)
-  const nodes = view.nodes.map((item) => (set.has(item.id) ? { ...item, tagColor } : item))
-  store.boardStore.set({ view: { ...view, nodes } })
-  await Promise.all(ids.map((id) => api.editNode(view.board.id, id, { tagColor })))
+  await Promise.all(ids.map((id) => sync.patchBoardNode(id, { tagColor })))
 }
 
 export async function cardsFromPick(fallbackId: string | null): Promise<number> {
   const snap = store.boardStore.get()
   const view = snap.view
-  const ids = batch.targetIds(snap.selectedIds, fallbackId)
+  const ids = dedupeOrder(batch.targetIds(snap.selectedIds, fallbackId).map(nodeFl.aliasNodeId))
   if (!view || ids.length === 0) {
     return 0
   }
-  const jobs = batch.collectCardJobs(view.nodes, ids)
-  await _seqEach(jobs, (job) => _runCardJob(view.board.id, job))
-  if (jobs.length > 0) {
-    await loadReview()
-  }
-  return jobs.length
+  return runCardJobs(view.board.id, batch.collectCardJobs(view.nodes, ids))
 }
 
 export async function groupSelected(): Promise<void> {
@@ -155,12 +138,13 @@ export async function groupSelected(): Promise<void> {
     return
   }
   const roots = pickRoots(view.nodes, snap.selectedIds)
-  const ids = roots.length >= MIN_PAIR ? roots : dedupeOrder(snap.selectedIds)
+  const ids = (roots.length >= MIN_PAIR ? roots : dedupeOrder(snap.selectedIds)).map(nodeFl.aliasNodeId)
   if (ids.length < MIN_PAIR) {
     return
   }
   const head = view.nodes.find((item) => item.id === ids[0])
   const prevIds = new Set(view.nodes.map((item) => item.id))
+  nodeFl.bumpTreeRev()
   const next = await api.groupNodes(view.board.id, {
     nodeIds: ids,
     title: head ? cardView(head).title : undefined,
@@ -175,10 +159,11 @@ export async function groupSelected(): Promise<void> {
 export async function mergeSelected(): Promise<void> {
   const snap = store.boardStore.get()
   const view = snap.view
-  const ids = dedupeOrder(snap.selectedIds)
+  const ids = dedupeOrder(snap.selectedIds.map(nodeFl.aliasNodeId))
   if (!view || ids.length < MIN_PAIR) {
     return
   }
+  nodeFl.bumpTreeRev()
   const next = await api.mergeNodes(view.board.id, { nodeIds: ids, targetId: ids[0] })
   store.commitView(next, ids[0] ?? null)
   _armUndo(view.board.id, view)
@@ -187,13 +172,22 @@ export async function mergeSelected(): Promise<void> {
 export async function removeSelected(fallbackId: string | null): Promise<void> {
   const snap = store.boardStore.get()
   const view = snap.view
-  const ids = batch.targetIds(snap.selectedIds, fallbackId)
+  const ids = dedupeOrder(batch.targetIds(snap.selectedIds, fallbackId).map(nodeFl.aliasNodeId))
   if (!view || ids.length === 0) {
     return
   }
-  await _seqEach(ids, (id) => api.dropNode(view.board.id, id))
-  store.commitView(await api.fetchBoard(view.board.id), null)
-  _armUndo(view.board.id, view)
+  const prev = view
+  const rev = nodeFl.bumpTreeRev()
+  store.commitView(nodeFl.dropLocalNodes(view, ids), null)
+  _armUndo(view.board.id, prev)
+  const realIds = ids.filter((id) => !nodeFl.dropTempNode(id))
+  try {
+    await seqEach(realIds, (id) => api.dropNode(prev.board.id, id))
+  } catch {
+    if (nodeFl.isTreeRev(rev)) {
+      store.commitView(prev, null)
+    }
+  }
 }
 
 export async function autoGroupBoard(): Promise<boolean> {
@@ -202,6 +196,7 @@ export async function autoGroupBoard(): Promise<boolean> {
   if (!view || !hasLoose) {
     return false
   }
+  nodeFl.bumpTreeRev()
   const next = await api.autoGroup(view.board.id)
   store.boardStore.set({ focusId: null })
   store.commitView(next, null)
@@ -211,87 +206,50 @@ export async function autoGroupBoard(): Promise<boolean> {
 
 export async function linkRelation(fromId: string, toId: string): Promise<void> {
   const view = store.boardStore.get().view
-  if (!view || fromId === toId) {
+  const curFrom = nodeFl.aliasNodeId(fromId)
+  const curTo = nodeFl.aliasNodeId(toId)
+  if (!view || curFrom === curTo || _hasRelEdge(view.edges, curFrom, curTo)) {
     return
   }
-  const edge = await api.addEdge(view.board.id, { from: fromId, to: toId, kind: EDGE_KIND.RELATION })
-  store.applyView(await api.fetchBoard(view.board.id))
-  showUndo(() => {
-    void unlinkRelation(edge.id)
+  const tempId = edgeFl.nextTempEdge()
+  edgeFl.openEdgeFlight(tempId)
+  edgeFl.insertLocalEdge({
+    id: tempId,
+    boardId: view.board.id,
+    from: curFrom,
+    to: curTo,
+    kind: EDGE_KIND.RELATION,
+    label: '',
   })
+  showUndo(() => {
+    void unlinkRelation(tempId)
+  })
+  await sync.syncRelEdge(view.board.id, tempId, curFrom, curTo)
 }
 
 export async function unlinkRelation(edgeId: string): Promise<void> {
   const view = store.boardStore.get().view
-  if (view) {
-    store.applyView(await api.dropEdge(view.board.id, edgeId))
+  if (!view) {
+    return
+  }
+  const targetId = edgeFl.aliasEdgeId(edgeId)
+  const removed = edgeFl.dropLocalEdge(targetId)
+  if (edgeFl.dropTempEdge(targetId) || !removed) {
+    return
+  }
+  try {
+    await api.dropEdge(view.board.id, targetId)
+  } catch {
+    sync.restoreRelEdge(view.board.id, removed)
   }
 }
 
 function _armUndo(boardId: string, prev: BoardView): void {
   showUndo(() => {
-    void _restoreTree(boardId, prev)
+    void restoreBoard(boardId, prev)
   })
 }
 
-async function _seqEach<T>(items: readonly T[], run: (item: T) => Promise<unknown>): Promise<void> {
-  await items.reduce<Promise<void>>(
-    (chain, item) => chain.then(async () => {
-      await run(item)
-    }),
-    Promise.resolve(),
-  )
-}
-
-async function _ensureOpen(view: BoardView, parentId: string): Promise<void> {
-  const parent = view.nodes.find((item) => item.id === parentId)
-  if (parent?.collapsed) {
-    await api.editNode(view.board.id, parentId, { collapsed: false })
-  }
-}
-
-async function _runCardJob(boardId: string, job: CardJob): Promise<void> {
-  if (job.nodeId) {
-    await store.cardFromNode(job.nodeId)
-    return
-  }
-  if (job.sid && boardId) {
-    await saveCard({ articleId: job.articleId, sid: job.sid })
-  }
-}
-
-async function _restoreTree(boardId: string, prev: BoardView): Promise<void> {
-  const cur = await api.fetchBoard(boardId)
-  await _seqEach(batch.staleDropIds(prev, cur), (id) => api.dropNode(boardId, id).catch(() => null))
-  const mid = await api.fetchBoard(boardId)
-  const missing = batch.missingTopDown(prev.nodes, new Set(mid.nodes.map((n) => n.id)))
-  const idMap = new Map<string, string>()
-  await _seqEach(missing, async (node) => {
-    const saved = await api.addNode(boardId, batch.toNodeIn(node, idMap))
-    idMap.set(node.id, saved.node.id)
-    await _remergeExtras(boardId, saved.node.id, node)
-  })
-  await _seqEach(batch.buildMoveJobs(prev.nodes, idMap), (job) =>
-    api.moveNode(boardId, job.id, job.slot).catch(() => null),
-  )
-  await Promise.all(
-    batch.buildRelInputs(prev, idMap).map((edge) => api.addEdge(boardId, edge).catch(() => null)),
-  )
-  store.commitView(await api.fetchBoard(boardId), null)
-}
-
-async function _remergeExtras(boardId: string, targetId: string, orig: MapNode): Promise<void> {
-  if (orig.extras.length === 0) {
-    return
-  }
-  const extraIds: string[] = []
-  await _seqEach(orig.extras, async (extra) => {
-    const temp = await api.addNode(boardId, {
-      kind: extra.anchor ? NODE_KIND.EXCERPT : NODE_KIND.TOPIC,
-      text: extra.text,
-      ...(extra.anchor ? { anchor: extra.anchor } : { x: orig.x, y: orig.y }),
-    })
-    extraIds.push(temp.node.id)
-  })
-  await api.mergeNodes(boardId, { nodeIds: [targetId, ...extraIds], targetId })
+function _hasRelEdge(edges: readonly MapEdge[], fromId: string, toId: string): boolean {
+  return edges.some((edge) => edge.kind === EDGE_KIND.RELATION && edge.from === fromId && edge.to === toId)
 }

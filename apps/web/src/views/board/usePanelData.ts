@@ -171,12 +171,13 @@ function _useTreeMemo(
   const baseLayout = useMemo(() => layoutForest(nodes, focusId, heights), [nodes, focusId, heights])
   const relEdges = useMemo(() => buildRelEdges(edges, baseLayout.spots), [edges, baseLayout.spots])
   const layout = useMemo(
-    () => ({ ...baseLayout, bounds: expandBounds(baseLayout.bounds, relEdges) }),
+    (): MapLayout => (relEdges.length === 0 ? baseLayout : { ...baseLayout, bounds: expandBounds(baseLayout.bounds, relEdges) }),
     [baseLayout, relEdges],
   )
+  const rootCrumb = useMemo((): readonly CrumbItem[] => [{ id: null, label: title }], [title])
   const crumbs = useMemo(
-    () => buildCrumbs(title, nodes, focusId, (item) => cardView(item).title),
-    [title, nodes, focusId],
+    (): readonly CrumbItem[] => (focusId ? buildCrumbs(title, nodes, focusId, (item) => cardView(item).title) : rootCrumb),
+    [title, nodes, focusId, rootCrumb],
   )
   const treeSig = useMemo(() => _buildSig(rows), [rows])
   return {

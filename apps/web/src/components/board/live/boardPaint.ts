@@ -62,7 +62,7 @@ export function paintBase(ctx: CanvasRenderingContext2D, frame: BaseFrame): void
   ctx.save()
   ctx.translate(vp.x + pad, vp.y + pad)
   ctx.scale(vp.scale, vp.scale)
-  _drawTrees(ctx, data.treeEdges, skipId, colors.treeStroke)
+  _drawTrees(ctx, data.treeEdges, skipId, view, colors.treeStroke)
   _drawRels(ctx, data.relEdges, skipId, view, colors.relStroke)
   drawInkStrokes(ctx, data.strokes, hiddenInk, view)
   ctx.restore()
@@ -98,6 +98,7 @@ function _drawTrees(
   ctx: CanvasRenderingContext2D,
   edges: readonly TreeEdge[],
   skipId: string | null,
+  view: WorldRect,
   color: string,
 ): void {
   if (edges.length === 0) {
@@ -111,7 +112,9 @@ function _drawTrees(
     if (skipId && (edge.fromId === skipId || edge.toId === skipId)) {
       continue
     }
-    ctx.stroke(pathFromD(edge.d))
+    if (_boxVisible(edge.maskBox, view)) {
+      ctx.stroke(pathFromD(edge.d))
+    }
   }
 }
 
@@ -248,4 +251,8 @@ function _relVisible(rel: RelLine, view: WorldRect): boolean {
   const minY = Math.min(rel.start.y, rel.mid.y, rel.end.y)
   const maxY = Math.max(rel.start.y, rel.mid.y, rel.end.y)
   return maxX >= view.minX && minX <= view.maxX && maxY >= view.minY && minY <= view.maxY
+}
+
+function _boxVisible(box: NodeBox, view: WorldRect): boolean {
+  return box.x + box.w >= view.minX && box.x <= view.maxX && box.y + box.h >= view.minY && box.y <= view.maxY
 }

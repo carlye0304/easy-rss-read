@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { BoardScene } from '@/components/board/live/BoardScene'
 import type { NodeBox } from '@/domain/board'
@@ -87,13 +87,16 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
     [],
   )
 
+  const onResetSize = useCallback((id: string): void => {
+    inRef.current.onResetSize(id)
+  }, [])
+
   _useBoxEvents(opRef, inRef)
 
-  return {
-    onResizeDown,
-    onResetSize: input.onResetSize,
-    startFreeDrag,
-  }
+  return useMemo(
+    () => ({ onResizeDown, onResetSize, startFreeDrag }),
+    [onResizeDown, onResetSize, startFreeDrag],
+  )
 }
 
 function _beginOp(

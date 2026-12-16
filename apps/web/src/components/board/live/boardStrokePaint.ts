@@ -16,10 +16,25 @@ const HIT_DIST = 12
 const CAP_ROUND = 'round'
 const JOIN_ROUND = 'round'
 const D_CACHE_MAX = 600
+const CURVE_STEPS = 16
+const CUBIC_LEN = 8
+const CUBIC_K = 3
+const CMD_M = 'M'
+const CMD_C = 'C'
+const COMMA = ','
+const SPACE = ' '
+const IDX_Y0 = 1
+const IDX_X1 = 2
+const IDX_Y1 = 3
+const IDX_X2 = 4
+const IDX_Y2 = 5
+const IDX_X3 = 6
+const IDX_Y3 = 7
 
 const pathCache = new WeakMap<readonly StrokePt[], Path2D>()
 const boxCache = new WeakMap<readonly StrokePt[], WorldRect>()
 const dCache = new Map<string, Path2D>()
+const curveCache = new Map<string, readonly Point[]>()
 
 export function drawInkStrokes(
   ctx: CanvasRenderingContext2D,
@@ -62,13 +77,78 @@ export function pathFromD(d: string): Path2D {
   return built
 }
 
-export function hitRelEdge(worldPt: Point, rels: readonly RelLine[]): RelLine | null {
+// 基于真实三次贝塞尔弧段采样计算最近距离，避免大弧度 S 线或回环曲线中段点击脱靶
+export function hitRelEdge(
+  worldPt: Point,
+  rels: readonly RelLine[],
+  maxDist = HIT_DIST,
+): RelLine | null {
+  let best: RelLine | null = null
+  let bestDist = maxDist
   for (const rel of rels) {
-    if (_segDist(worldPt, rel.start, rel.mid) <= HIT_DIST || _segDist(worldPt, rel.mid, rel.end) <= HIT_DIST) {
-      return rel
+    const dist = _polyDist(worldPt, _curvePts(rel))
+    if (dist <= bestDist) {
+      bestDist = dist
+      best = rel
     }
   }
-  return null
+  return best
+}
+
+function _curvePts(rel: RelLine): readonly Point[] {
+  const cached = curveCache.get(rel.d)
+  if (cached) {
+    return cached
+  }
+  if (curveCache.size >= D_CACHE_MAX) {
+    curveCache.clear()
+  }
+  const nums = rel.d
+    .replaceAll(CMD_M, SPACE)
+    .replaceAll(CMD_C, SPACE)
+    .replaceAll(COMMA, SPACE)
+    .trim()
+    .split(SPACE)
+    .filter(Boolean)
+    .map(Number)
+  const pts = nums.length === CUBIC_LEN && nums.every(Number.isFinite)
+    ? _sampleCubic(nums)
+    : [rel.start, rel.mid, rel.end]
+  curveCache.set(rel.d, pts)
+  return pts
+}
+
+function _sampleCubic(n: readonly number[]): readonly Point[] {
+  const p0 = { x: n[0] ?? 0, y: n[IDX_Y0] ?? 0 }
+  const p1 = { x: n[IDX_X1] ?? 0, y: n[IDX_Y1] ?? 0 }
+  const p2 = { x: n[IDX_X2] ?? 0, y: n[IDX_Y2] ?? 0 }
+  const p3 = { x: n[IDX_X3] ?? 0, y: n[IDX_Y3] ?? 0 }
+  const pts: Point[] = []
+  for (let i = 0; i <= CURVE_STEPS; i += 1) {
+    const t = i / CURVE_STEPS
+    const u = 1 - t
+    const w0 = u * u * u
+    const w1 = CUBIC_K * u * u * t
+    const w2 = CUBIC_K * u * t * t
+    const w3 = t * t * t
+    pts.push({
+      x: w0 * p0.x + w1 * p1.x + w2 * p2.x + w3 * p3.x,
+      y: w0 * p0.y + w1 * p1.y + w2 * p2.y + w3 * p3.y,
+    })
+  }
+  return pts
+}
+
+function _polyDist(pt: Point, poly: readonly Point[]): number {
+  let best = Infinity
+  for (let i = 1; i < poly.length; i += 1) {
+    const prev = poly[i - 1]
+    const cur = poly[i]
+    if (prev && cur) {
+      best = Math.min(best, _segDist(pt, prev, cur))
+    }
+  }
+  return best
 }
 
 function _strokePath(stroke: InkStroke): Path2D {

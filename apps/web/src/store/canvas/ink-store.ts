@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { INK_TOOL, NODE_SHAPE } from '@easy-rss/shared'
 import type { InkScope, InkStroke, NodeShape, StrokePt } from '@easy-rss/shared'
 import { dropInk, fetchInk, postInk } from '@/api/boards'
@@ -20,10 +21,27 @@ export interface InkSnap {
   readonly buckets: Readonly<Record<string, readonly InkStroke[]>>
 }
 
+export interface InkToolSnap {
+  readonly mode: DrawMode
+  readonly shape: NodeShape | null
+  readonly corner: CornerKind
+  readonly locked: boolean
+}
+
+interface InkFlight {
+  dropped: boolean
+}
+
 const DEF_PEN_W = 3.2
 const DEF_MARKER_W = 16
 const DEF_ERASER_R = 22
 const KEY_SEP = ':'
+const TEMP_INK_PRE = 'tmp-ink-'
+const ALIAS_LIMIT = 512
+
+let inkSeq = 0
+const inkFlights = new Map<string, InkFlight>()
+const inkAlias = new Map<string, string>()
 
 export const inkStore = createStore<InkSnap>({
   mode: DRAW_MODE.SELECT,
@@ -37,8 +55,20 @@ export const inkStore = createStore<InkSnap>({
   buckets: {},
 })
 
+let cachedTool: InkToolSnap = {
+  mode: DRAW_MODE.SELECT,
+  shape: null,
+  corner: CORNER_KIND.ROUND,
+  locked: true,
+}
+
 export function useInk(): InkSnap {
   return useStore(inkStore)
+}
+
+// 仅订阅工具模式态，完全隔离 buckets 笔迹保存或擦除对 BoardPanel 整树的重渲染
+export function useInkTool(): InkToolSnap {
+  return useSyncExternalStore(inkStore.sub, _readToolSnap, _readToolSnap)
 }
 
 export function setDrawMode(mode: DrawMode): void {
@@ -105,7 +135,9 @@ export async function saveInkStroke(
   }
   const snap = inkStore.get()
   const width = tool === INK_TOOL.MARKER ? snap.markerW : snap.penW
-  const tempId = `tmp-${String(Date.now())}`
+  inkSeq += 1
+  const tempId = `${TEMP_INK_PRE}${String(inkSeq)}`
+  inkFlights.set(tempId, { dropped: false })
   const local: InkStroke = {
     id: tempId,
     scope,
@@ -117,27 +149,28 @@ export async function saveInkStroke(
     createdAt: Date.now(),
   }
   const key = inkKey(scope, scopeId)
-  const prev = snap.buckets[key] ?? []
-  _setBucket(key, [...prev, local])
-  try {
-    const saved = await postInk(scope, scopeId, { tool, color: snap.color, width, points: [...points] })
-    const cur = inkStore.get().buckets[key] ?? []
-    _setBucket(key, cur.map((item) => (item.id === tempId ? saved : item)))
-  } catch {
-    const cur = inkStore.get().buckets[key] ?? []
-    _setBucket(key, cur.filter((item) => item.id !== tempId))
-  }
+  _setBucket(key, [...(snap.buckets[key] ?? []), local])
+  await _syncSavedInk(key, tempId, local)
 }
 
 export async function eraseInkStroke(scope: InkScope, scopeId: string, strokeId: string): Promise<void> {
   const key = inkKey(scope, scopeId)
+  const targetId = inkAlias.get(strokeId) ?? strokeId
   const cur = inkStore.get().buckets[key] ?? []
-  _setBucket(key, cur.filter((item) => item.id !== strokeId))
+  const removed = cur.find((item) => item.id === targetId || item.id === strokeId)
+  _setBucket(key, cur.filter((item) => item.id !== targetId && item.id !== strokeId))
+  const flight = inkFlights.get(targetId)
+  if (flight) {
+    flight.dropped = true
+    return
+  }
+  if (!removed) {
+    return
+  }
   try {
-    const res = await dropInk(scope, scopeId, strokeId)
-    _setBucket(key, res.strokes)
+    await dropInk(scope, scopeId, targetId)
   } catch {
-    // 失败时静默保持当前页面状态
+    _restoreStroke(key, removed)
   }
 }
 
@@ -149,11 +182,21 @@ export async function eraseInkBatch(
   if (ids.length === 0) {
     return
   }
-  const drop = new Set(ids)
+  const mapped = ids.map((id) => inkAlias.get(id) ?? id)
+  const dropSet = new Set([...ids, ...mapped])
   const key = inkKey(scope, scopeId)
   const cur = inkStore.get().buckets[key] ?? []
-  _setBucket(key, cur.filter((item) => !drop.has(item.id)))
-  await Promise.allSettled(ids.map((id) => dropInk(scope, scopeId, id)))
+  _setBucket(key, cur.filter((item) => !dropSet.has(item.id)))
+  const realIds: string[] = []
+  for (const id of mapped) {
+    const flight = inkFlights.get(id)
+    if (flight) {
+      flight.dropped = true
+    } else {
+      realIds.push(id)
+    }
+  }
+  await Promise.allSettled(realIds.map((id) => dropInk(scope, scopeId, id)))
 }
 
 export async function undoLastInk(scope: InkScope, scopeId: string): Promise<void> {
@@ -162,6 +205,55 @@ export async function undoLastInk(scope: InkScope, scopeId: string): Promise<voi
   const last = list[list.length - 1]
   if (last) {
     await eraseInkStroke(scope, scopeId, last.id)
+  }
+}
+
+function _readToolSnap(): InkToolSnap {
+  const cur = inkStore.get()
+  const same = cur.mode === cachedTool.mode
+    && cur.shape === cachedTool.shape
+    && cur.corner === cachedTool.corner
+    && cur.locked === cachedTool.locked
+  if (same) {
+    return cachedTool
+  }
+  cachedTool = { mode: cur.mode, shape: cur.shape, corner: cur.corner, locked: cur.locked }
+  return cachedTool
+}
+
+async function _syncSavedInk(key: string, tempId: string, local: InkStroke): Promise<void> {
+  try {
+    const saved = await postInk(local.scope, local.scopeId, {
+      tool: local.tool,
+      color: local.color,
+      width: local.width,
+      points: [...local.points],
+    })
+    const flight = inkFlights.get(tempId)
+    inkFlights.delete(tempId)
+    if (inkAlias.size >= ALIAS_LIMIT) {
+      inkAlias.clear()
+    }
+    inkAlias.set(tempId, saved.id)
+    if (flight?.dropped) {
+      const cur = inkStore.get().buckets[key] ?? []
+      _setBucket(key, cur.filter((item) => item.id !== tempId))
+      await dropInk(local.scope, local.scopeId, saved.id).catch(() => undefined)
+      return
+    }
+    const cur = inkStore.get().buckets[key] ?? []
+    _setBucket(key, cur.map((item) => (item.id === tempId ? saved : item)))
+  } catch {
+    inkFlights.delete(tempId)
+    const cur = inkStore.get().buckets[key] ?? []
+    _setBucket(key, cur.filter((item) => item.id !== tempId))
+  }
+}
+
+function _restoreStroke(key: string, removed: InkStroke): void {
+  const cur = inkStore.get().buckets[key] ?? []
+  if (!cur.some((item) => item.id === removed.id)) {
+    _setBucket(key, [...cur, removed])
   }
 }
 

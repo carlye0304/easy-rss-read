@@ -53,6 +53,8 @@ export function useTreeFlip(input: FlipIn): FlipOut {
   const [panMs, setPanMs] = useState(0)
   const [canvasSize, setCanvasSize] = useState<Size>(ZERO_SIZE)
   const [pulsedId, setPulsedId] = useState<string | null>(null)
+  const inRef = useRef(input)
+  inRef.current = input
   const vpRef = useRef<Viewport>(INIT_VIEWPORT)
   const rectsRef = useRef<Map<string, DOMRect>>(new Map())
   const prevViewRef = useRef<SheetView>(input.view)
@@ -60,19 +62,19 @@ export function useTreeFlip(input: FlipIn): FlipOut {
 
   const setViewport = useCallback((next: Viewport, animMs = 0): void => {
     vpRef.current = next
-    input.onLiveVp?.(next, false)
+    inRef.current.onLiveVp?.(next, false)
     setPanMs(animMs)
     setVp(next)
-  }, [input.onLiveVp])
+  }, [])
   const live = _useLiveVp(input.worldRef, vpRef, setPanMs, setVp, input.onLiveVp)
-  const captureFlip = useCallback((): void => { rectsRef.current = readNodeRects(input.worldRef.current) }, [input.worldRef])
-  const fitNow = useCallback((animMs = 0): void => _fitCanvas(input, setViewport, animMs), [input, setViewport])
-  const zoomStep = useCallback((zoomIn: boolean): void => _stepZoom(input.canvasRef.current, vpRef, zoomIn, setViewport), [input.canvasRef, setViewport])
+  const captureFlip = useCallback((): void => { rectsRef.current = readNodeRects(inRef.current.worldRef.current) }, [])
+  const fitNow = useCallback((animMs = 0): void => _fitCanvas(inRef.current, setViewport, animMs), [setViewport])
+  const zoomStep = useCallback((zoomIn: boolean): void => _stepZoom(inRef.current.canvasRef.current, vpRef, zoomIn, setViewport), [setViewport])
 
   _useCanvasSize(input.canvasRef, input.view, setCanvasSize)
   _useAutoFit(input, canvasSize, fitKeyRef, fitNow)
   _useFlipEffect(input, viewport.scale, rectsRef, prevViewRef)
-  _usePulseEffect(input, setViewport, setPulsedId)
+  _usePulseEffect(inRef, input.pulseSeq, setViewport, setPulsedId)
 
   return {
     viewport,
@@ -156,14 +158,18 @@ function _fitCanvas(
 function _useCanvasSize(
   canvasRef: RefObject<HTMLDivElement | null>,
   view: SheetView,
-  onSize: (size: Size) => void,
+  setSize: (fn: (prev: Size) => Size) => void,
 ): void {
   useLayoutEffect(() => {
     const el = canvasRef.current
     if (!el) {
       return undefined
     }
-    const sync = (): void => onSize({ w: el.clientWidth, h: el.clientHeight })
+    const sync = (): void => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+    }
     sync()
     if (!(RESIZE_OBS in globalThis)) {
       return undefined
@@ -171,7 +177,7 @@ function _useCanvasSize(
     const obs = new ResizeObserver(sync)
     obs.observe(el)
     return () => obs.disconnect()
-  }, [canvasRef, view, onSize])
+  }, [canvasRef, view, setSize])
 }
 
 // 仅切换画板或聚焦分支时自动 Fit，避免首次手绘图形后视口突然跳动
@@ -214,20 +220,22 @@ function _useFlipEffect(
 }
 
 function _usePulseEffect(
-  input: FlipIn,
+  inRef: { readonly current: FlipIn },
+  pulseSeq: number,
   setViewport: (next: Viewport, animMs?: number) => void,
   setPulsedId: (id: string | null) => void,
 ): void {
   useEffect(() => {
-    const id = input.pulseId
-    if (!id || input.pulseSeq <= 0) {
+    const cur = inRef.current
+    const id = cur.pulseId
+    if (!id || pulseSeq <= 0) {
       return undefined
     }
-    _locateTarget(input, id, setViewport)
+    _locateTarget(cur, id, setViewport)
     setPulsedId(id)
     const timer = globalThis.setTimeout(() => setPulsedId(null), PULSE_MS)
     return () => globalThis.clearTimeout(timer)
-  }, [input.pulseSeq])
+  }, [inRef, pulseSeq, setViewport, setPulsedId])
 }
 
 function _locateTarget(
