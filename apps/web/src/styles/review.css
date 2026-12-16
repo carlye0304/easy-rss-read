@@ -1,0 +1,682 @@
+/* 复习圣殿：纯净独立顶栏、物理叠放索引卡堆、右侧/底部原文语境抽屉与墨环达成仪式（对标 ui-delight-spec.md §4.3, §5.3, §7） */
+
+.review-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  --drawer: clamp(354px, 30vw, 480px);
+  background:
+    radial-gradient(ellipse at 48% 38%, var(--surface), transparent 74%),
+    var(--bg);
+}
+
+.review-top {
+  position: relative;
+  height: var(--bar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  color: var(--ink-2);
+}
+
+.review-decks {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  max-width: 50%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  --unit: 44px;
+  border: var(--line);
+  border-radius: var(--round);
+  background: var(--surface);
+  box-shadow: var(--raised);
+  color: var(--ink-2);
+}
+
+.review-decks::-webkit-scrollbar,
+.review-main::-webkit-scrollbar,
+.peek-drawer::-webkit-scrollbar {
+  display: none;
+}
+
+.review-decks button {
+  width: var(--unit);
+  border-radius: inherit;
+}
+
+.deck-slider {
+  z-index: -1;
+  position: absolute;
+  left: 2px;
+  top: 3px;
+  bottom: 3px;
+  width: calc(var(--unit) - 4px);
+  background: var(--surface-2);
+  border-radius: inherit;
+  transition: transform var(--t4) var(--ease-out);
+  transform: translateX(calc(var(--index, 0) * var(--unit)));
+}
+
+.deck-dot {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px #0001;
+}
+
+.review-decks button[aria-pressed="true"] > .deck-dot {
+  outline: 1.5px solid var(--c);
+  outline-offset: 3px;
+}
+
+.review-stats,
+.review-prog {
+  display: flex;
+  align-items: center;
+}
+
+.review-stats {
+  gap: 10px;
+}
+
+.review-prog {
+  gap: 6px;
+}
+
+.prog-arc {
+  width: 20px;
+  height: 20px;
+  transform: rotate(-90deg);
+  color: var(--accent);
+  flex: none;
+}
+
+.prog-drain {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+}
+
+.prog-drain .prog-fill {
+  stroke-dashoffset: 0;
+  animation: drain 4s linear forwards;
+}
+
+.review-arc {
+  width: 28px;
+  height: 28px;
+}
+
+.review-undo {
+  margin-left: 4px;
+}
+
+.review-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: calc(100% - var(--bar));
+  overflow: auto;
+  scrollbar-width: none;
+  transition: margin var(--t4) var(--ease-out);
+  display: flex;
+}
+
+.review-room[data-peeking] .review-main {
+  margin-right: var(--drawer);
+}
+
+.review-pack {
+  width: min(728px, 84%);
+  margin: auto;
+  padding: 40px 0 74px;
+}
+
+.review-stack {
+  position: relative;
+  isolation: isolate;
+}
+
+.index-card,
+.card-under {
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  border-radius: var(--r-md);
+  box-shadow: var(--stack);
+}
+
+.card-under {
+  position: absolute;
+  inset: 0 -4px -16px;
+  transform: rotate(-2.5deg) scale(.96);
+  z-index: -2;
+  transform-origin: center bottom;
+  pointer-events: none;
+}
+
+.card-under + .card-under {
+  inset: 0 0 -9px;
+  transform: rotate(1.6deg) scale(.98);
+  z-index: -1;
+  box-shadow: var(--float);
+}
+
+.index-card {
+  position: relative;
+  cursor: pointer;
+  touch-action: pan-y;
+  --step: 48px;
+  --pad: 50px;
+  overflow: hidden;
+  box-shadow: var(--float);
+  min-height: 400px;
+  transition: transform var(--t2) var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.index-card[data-swiping] {
+  transition: none;
+}
+
+.index-card[data-pulse] {
+  animation: pulse-ring var(--t5) var(--ease-out);
+}
+
+.index-flight {
+  position: fixed;
+  z-index: var(--z-card);
+  pointer-events: none;
+}
+
+.card-head {
+  height: 74px;
+  padding: 0 calc(var(--pad) - 12px) 0 var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--rule-index);
+  color: var(--ink-2);
+  font: 600 17px var(--serif);
+}
+
+.card-head .shelf-dot {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px #0001;
+}
+
+.card-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.card-head button {
+  margin-left: auto;
+}
+
+.card-question {
+  padding: 0 var(--pad);
+  font: 34px/var(--step) var(--serif);
+  letter-spacing: -.016em;
+  text-wrap: pretty;
+  margin: 30px 0 0;
+  min-height: calc(var(--step) * 3);
+  color: var(--ink-1);
+  background: repeating-linear-gradient(
+    transparent 0 calc(var(--step) - 1px),
+    color-mix(in srgb, var(--ink-2) 13%, transparent) calc(var(--step) - 1px) var(--step)
+  );
+}
+
+.card-question mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 6px;
+}
+
+.card-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--t4) var(--ease-out),
+    opacity var(--t3) var(--ease-out);
+}
+
+.review-pack[data-revealed] .card-answer,
+.index-flight .card-answer {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.card-answer > div {
+  overflow: hidden;
+}
+
+.card-trans {
+  color: var(--ink-trans);
+  font: 18px/1.7 var(--sans);
+  margin: 22px var(--pad) 28px;
+}
+
+.card-gloss {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 var(--pad);
+  padding: 22px 0 36px;
+  border-top: var(--line);
+  gap: 14px;
+  font: 16px var(--sans);
+}
+
+.card-gloss b {
+  font: 600 23px var(--serif);
+  color: var(--ink-1);
+}
+
+.card-gloss em {
+  font: italic 17px var(--serif);
+  color: var(--ink-2);
+}
+
+.card-gloss span {
+  margin-left: auto;
+  color: var(--ink-trans);
+}
+
+.review-ratings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  margin-top: 68px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.review-ratings[data-visible] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.review-ratings button {
+  flex-direction: column;
+  gap: 13px;
+  font: 500 14px var(--sans);
+  color: var(--ink-2);
+  width: 60px;
+  padding-top: 8px;
+}
+
+.rating-dot {
+  display: inline-block;
+  flex: none;
+  height: 18px;
+  width: 18px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 1px 3px #0001, 0 1px 2px #0002;
+  transition: transform var(--t2) var(--ease-out);
+}
+
+.review-ratings button[data-primary] .rating-dot {
+  outline: 1.5px solid var(--c);
+  outline-offset: 4px;
+}
+
+.review-ratings button:hover .rating-dot {
+  transform: scale(1.2);
+}
+
+.review-ratings[data-visible] button {
+  animation: rise var(--t3) var(--ease-out) calc(var(--i, 0) * 40ms) both;
+}
+
+.review-ratings kbd {
+  font: 11px/17px var(--mono);
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 3px;
+  text-align: center;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+
+/* 原地原文语境预览抽屉（桌面右侧滑出，手机底部抽屉） */
+
+.peek-drawer {
+  position: absolute;
+  z-index: var(--z-sheet);
+  inset: var(--bar) 0 0 auto;
+  width: var(--drawer);
+  color: var(--ink-1);
+  overflow: auto;
+  scrollbar-width: none;
+  background: var(--surface);
+  box-shadow: -12px 0 36px rgba(var(--shade), .045);
+  border-left: var(--line);
+  padding: 24px 38px;
+  transform: translateX(105%);
+  transition: transform var(--t4) var(--ease-out), visibility var(--t4);
+  visibility: hidden;
+}
+
+.peek-drawer[data-open] {
+  transform: none;
+  visibility: visible;
+}
+
+.peek-drawer[data-pull] {
+  transition: none;
+}
+
+.peek-source,
+.peek-feed,
+.peek-acts {
+  display: flex;
+  align-items: center;
+}
+
+.peek-source {
+  justify-content: space-between;
+  margin-bottom: 22px;
+  color: var(--ink-2);
+}
+
+.peek-feed {
+  gap: 9px;
+  font-weight: 550;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.peek-feed .mag-initial {
+  font-style: normal;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  color: var(--c);
+  display: grid;
+  place-items: center;
+  font: 600 14px var(--mono);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex: none;
+}
+
+.peek-acts {
+  margin-right: -12px;
+}
+
+.peek-body h2 {
+  margin: 0;
+  font: 600 29px/1.17 var(--serif);
+  letter-spacing: -.025em;
+  padding-bottom: 24px;
+  border-bottom: var(--line);
+}
+
+.peek-body p {
+  margin: 24px 0 0;
+  font: 19px/1.58 var(--serif);
+  color: var(--ink-2);
+}
+
+.peek-body p.peek-current {
+  color: var(--ink-1);
+}
+
+.peek-hl {
+  background: linear-gradient(
+    transparent 6%,
+    color-mix(in srgb, var(--tag-0) var(--wash), transparent) 6% 94%,
+    transparent 94%
+  );
+  border-radius: 3px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* 今日达成手绘墨绿圆环仪式 */
+
+.ink-ceremony {
+  margin: auto;
+  text-align: center;
+  padding-bottom: 70px;
+  animation: rise var(--t4) var(--ease-out);
+}
+
+.ink-seal {
+  width: 260px;
+  height: 260px;
+  overflow: visible;
+  color: var(--open);
+}
+
+.ink-stroke,
+.ink-check {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  animation: draw 1100ms var(--ease-out) both;
+}
+
+.ink-check {
+  animation-delay: 580ms;
+  animation-duration: var(--t5);
+}
+
+.ink-flecks {
+  opacity: .64;
+  animation: rise var(--t5) var(--ease-out) 320ms both;
+}
+
+.ink-bleed {
+  animation: ink-bleed 1300ms var(--ease-out) both;
+  transform-origin: center;
+  filter: blur(2px);
+}
+
+@keyframes ink-bleed {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(.98);
+  }
+  75% {
+    opacity: .35;
+  }
+  100% {
+    transform: scale(1.02);
+    opacity: .13;
+  }
+}
+
+.ceremony-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font: 26px var(--serif);
+  margin-top: 32px;
+  color: var(--ink-2);
+  animation: rise var(--t5) var(--ease-out) 780ms both;
+}
+
+.ceremony-row b {
+  font: 600 34px var(--serif);
+  color: var(--ink-1);
+}
+
+.ceremony-sep {
+  height: 24px;
+  width: 1px;
+  background: var(--edge);
+  margin: 0 10px;
+}
+
+@media (max-width: 1100px) {
+  .index-card {
+    --pad: 32px;
+    --step: 40px;
+  }
+
+  .card-question {
+    font-size: 28px;
+  }
+
+  .review-pack {
+    width: 88%;
+  }
+}
+
+@media (max-width: 767px) {
+  .review-top {
+    padding: 0 4px;
+  }
+
+  .review-decks {
+    max-width: calc(100% - 170px);
+    left: 43%;
+  }
+
+  .deck-dot {
+    width: 13px;
+    height: 13px;
+  }
+
+  .review-stats {
+    gap: 1px;
+    font-size: 12px;
+  }
+
+  .review-arc {
+    width: 18px;
+    height: 18px;
+  }
+
+  .review-undo {
+    margin-left: 0;
+  }
+
+  .review-room[data-peeking] .review-main {
+    margin-right: 0;
+  }
+
+  .review-pack {
+    width: 88%;
+    max-width: 520px;
+    padding: 32px 0 60px;
+  }
+
+  .index-card {
+    --pad: 22px;
+    --step: 36px;
+    min-height: 360px;
+  }
+
+  .card-head {
+    font-size: 15px;
+    height: 58px;
+  }
+
+  .card-question {
+    font-size: 25px;
+    margin-top: 20px;
+    min-height: calc(var(--step) * 4);
+  }
+
+  .card-trans {
+    font-size: 16px;
+    margin: 16px var(--pad) 20px;
+  }
+
+  .card-gloss {
+    padding: 16px 0 24px;
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .card-gloss b {
+    font-size: 20px;
+  }
+
+  .card-gloss span {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .review-ratings {
+    gap: 20px;
+    margin-top: 54px;
+  }
+
+  .review-ratings button {
+    width: 48px;
+  }
+
+  .review-ratings kbd {
+    display: none;
+  }
+
+  .peek-drawer {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 76%;
+    padding: 12px 24px 40px;
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 48px rgba(var(--shade), .22);
+    transform: translateY(106%);
+  }
+
+  .peek-drawer[data-open] {
+    transform: none;
+  }
+
+  .peek-source {
+    margin-bottom: 10px;
+    touch-action: none;
+  }
+
+  .peek-body h2 {
+    font-size: 24px;
+    padding-bottom: 14px;
+  }
+
+  .peek-body p {
+    font-size: 18px;
+    margin-top: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-bleed {
+    opacity: .13;
+  }
+}

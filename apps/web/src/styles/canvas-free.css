@@ -1,0 +1,654 @@
+/* 自由画布升级：流程图形状、4角缩放手柄、draw.io 淡蓝对齐标线、线上标签、工程图纸风、压感墨水层 */
+
+/* 1. 工程图纸风（在外观设置中与暖纸手账一键切换，兼容浅色纸墨与深色 Slate） */
+.board-sheet[data-style='blueprint'] .board-canvas {
+  background-color: color-mix(in srgb, var(--bg) 97%, var(--accent));
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink-1) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink-1) 6%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.board-sheet[data-style='blueprint'] .board-node:not([data-shape='rect']):not([data-shape='pill']):not([data-shape='diamond']):not([data-shape='text']) {
+  border-radius: 6px;
+  border-color: color-mix(in srgb, var(--ink-1) 22%, transparent);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+}
+
+.board-node[data-shape='rect'] {
+  border-radius: 2px;
+}
+
+.board-sheet[data-style='blueprint'] .board-node[data-shape='pill'] {
+  border-color: color-mix(in srgb, var(--ink-1) 22%, transparent);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+}
+
+.board-sheet[data-style='blueprint'] .board-node h3 {
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+
+.board-sheet[data-style='blueprint'] .board-copy {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.board-sheet[data-style='blueprint'] .board-frame {
+  border-style: solid;
+  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--ink-1) 12%, transparent);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+}
+
+.board-sheet[data-style='blueprint'] .node-handle {
+  border-radius: 2px;
+  border-color: #2563EB;
+}
+
+.board-sheet[data-style='blueprint'] .node-size-tag {
+  color: #2563EB;
+}
+
+/* 2. 流程图节点形状（起止胶囊 / 决策菱形 / 无框便签） */
+.board-node[data-shape='pill'] {
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 20px;
+}
+
+.board-node[data-shape='pill'] .board-copy:not([data-lead]),
+.board-node[data-shape='diamond'] .board-copy:not([data-lead]) {
+  display: none;
+}
+
+.board-node[data-shape='pill'] h3,
+.board-node[data-shape='diamond'] h3 {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.board-node[data-shape='diamond'] h3 {
+  font-size: 13px;
+  line-height: 1.3;
+  max-width: 100%;
+}
+
+.board-node[data-shape='text'] {
+  border: 1px dashed transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 8px;
+}
+
+.board-node[data-shape='text']:hover,
+.board-node[data-shape='text'].is-chosen {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.board-node[data-shape='diamond'] {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 30px;
+}
+
+.board-node[data-shape='diamond'] > :is(h3, p, .board-origins) {
+  position: relative;
+  z-index: 1;
+}
+
+.diamond-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.diamond-bg polygon {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--ink-1) 24%, transparent);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.board-node[data-shape='diamond'].is-chosen .diamond-bg polygon {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+/* 3. 四角自由缩放手柄（鼠标 / 触控 / Apple Pencil 均可直接拖动调节长宽） */
+.node-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(30, 26, 20, .14);
+  z-index: 4;
+  touch-action: none;
+}
+
+.node-handle::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.node-handle.is-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.node-handle.is-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.node-handle.is-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.node-handle.is-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+
+.node-size-tag {
+  position: absolute;
+  right: 0;
+  bottom: -22px;
+  font: 500 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* 4. draw.io 式淡蓝智能对齐标线 */
+.board-guide-line {
+  stroke: #38BDF8;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.board-guide-line[data-kind='center'] {
+  stroke: #0EA5E9;
+  stroke-dasharray: none;
+}
+
+/* 5. 关系边高亮反馈、悬浮操作胶囊与线上标签编辑 + 画布卡片紧凑原地编辑器 */
+.board-rel-hi {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.85;
+  stroke-dasharray: 4.5 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .72;
+}
+
+.board-rel-hi[data-arrow] {
+  stroke-dasharray: none;
+}
+
+.board-rel-hi.is-chosen {
+  stroke-width: 2.15;
+  opacity: 1;
+}
+
+.board-rel-lbl {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: calc(var(--z-tree) + 1);
+  padding: 2px 9px;
+  min-width: 24px;
+  min-height: 22px;
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: var(--surface);
+  box-shadow: var(--raised);
+  color: var(--ink-2);
+  font: 500 11.5px/1.2 var(--sans);
+  white-space: nowrap;
+  cursor: text;
+}
+
+.board-rel-lbl:hover {
+  color: var(--ink-1);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+}
+
+.board-rel-bar {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-pop);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: var(--round);
+  border: 1px solid color-mix(in srgb, var(--accent) 58%, var(--edge));
+  background: var(--surface);
+  box-shadow: var(--float);
+}
+
+.rel-bar-edit,
+.rel-bar-del {
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--round);
+  color: var(--ink-2);
+  font: 500 11.5px/1 var(--sans);
+  white-space: nowrap;
+}
+
+.rel-bar-del {
+  width: 26px;
+  padding: 0;
+  color: var(--r1);
+}
+
+.rel-bar-edit:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.rel-bar-del:hover {
+  background: color-mix(in srgb, var(--r1) 14%, transparent);
+  color: var(--r1);
+}
+
+.board-rel-edit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-pop);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 8px;
+  border-radius: var(--round);
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  box-shadow: var(--float);
+}
+
+.board-rel-edit input {
+  width: 108px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font: 500 12px var(--sans);
+}
+
+.rel-edit-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+.rel-edit-btn:hover {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.rel-edit-btn.is-danger {
+  color: var(--r1);
+}
+
+.rel-edit-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--r1) 14%, transparent);
+  color: var(--r1);
+}
+
+.board-node:not(.is-line):has(.board-inline-input) {
+  cursor: text;
+  border-color: color-mix(in srgb, var(--accent) 68%, transparent);
+}
+
+.board-inline-input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 1.35em;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  resize: none;
+  color: var(--ink-1);
+  font: 600 15px/1.35 var(--serif);
+  letter-spacing: -.01em;
+  text-align: inherit;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+.board-inline-input:focus,
+.board-inline-input:focus-visible {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+
+.board-sheet[data-style='blueprint'] .board-inline-input {
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+
+.board-node[data-shape='pill'] .board-inline-input,
+.board-node[data-shape='diamond'] .board-inline-input {
+  height: auto;
+  font-size: 13.5px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.board-node[data-shape='diamond'] .board-inline-input {
+  font-size: 13px;
+}
+
+/* 6. 极简悬浮画布形状 + 压感画笔工具条与二级参数小胶囊 */
+.canvas-dock-wrap {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-tools);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  transition: top var(--t2) var(--ease-out), opacity var(--t2);
+}
+
+.canvas-dock {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--round);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+}
+
+.dock-sub {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: var(--round);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+}
+
+.dock-size-dot {
+  display: block;
+  width: var(--sz, 8px);
+  height: var(--sz, 8px);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dock-size-ring {
+  display: block;
+  width: var(--sz, 12px);
+  height: var(--sz, 12px);
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.dock-btn {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition: background-color var(--t1), color var(--t1);
+}
+
+.dock-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.dock-btn[aria-pressed='true'] {
+  background: var(--ink-1);
+  color: var(--surface);
+}
+
+.dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--edge);
+  margin: 0 3px;
+}
+
+.dock-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dock-swatch-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+}
+
+/* 7. 全屏双栏沉浸学习：主绘图工具条常驻顶中（随时一键取用），仅隐去次级标题栏按需浮现 */
+.shell[data-focus-mode] .board-sheet .board-tools {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 12px 20px 8px;
+  opacity: 0;
+  transform: translateY(-12px);
+  pointer-events: none;
+  transition: opacity var(--t2), transform var(--t2) var(--ease-out), top var(--t2) var(--ease-out);
+}
+
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap {
+  top: 12px;
+  opacity: .76;
+}
+
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap:hover,
+.shell[data-focus-mode] .board-sheet .canvas-dock-wrap[data-active] {
+  opacity: 1;
+}
+
+.shell[data-focus-mode] .board-sheet .board-zoom {
+  opacity: .42;
+  transition: opacity var(--t2);
+}
+
+.shell[data-focus-mode] .board-sheet .board-zoom:hover,
+.shell[data-focus-mode] .board-sheet[data-edge-bot] .board-zoom {
+  opacity: 1;
+}
+
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .board-tools {
+  top: var(--bar);
+}
+
+.shell[data-focus-mode] .board-sheet[data-edge-top] .board-tools,
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .board-tools {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.shell[data-focus-mode] .board-sheet[data-edge-top] .canvas-dock-wrap {
+  top: 56px;
+}
+
+.shell[data-focus-mode] .studio[data-focus-bar] .board-sheet .canvas-dock-wrap {
+  top: calc(var(--bar) + 52px);
+}
+
+.dock-swatch {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c, #231F1B);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-1) 38%, transparent);
+}
+
+.dock-swatch-btn[aria-pressed='true'] .dock-swatch {
+  outline: 2px solid var(--ink-1);
+  outline-offset: 2px;
+}
+
+/* 7. 全区域压感墨水图层（画布世界坐标 + 文章正文随滚坐标） */
+.article-col {
+  position: relative;
+}
+
+.ink-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: calc(var(--z-tree) + 2);
+}
+
+.ink-layer.is-world {
+  width: 1px;
+  height: 1px;
+}
+
+.ink-layer.is-doc {
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+}
+
+.board-canvas:has(.ink-flag[data-draw]),
+.board-canvas:has(.ink-layer[data-draw]),
+.article-col:has(.ink-layer[data-draw]) {
+  cursor: crosshair;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.board-canvas:has(.ink-flag[data-mode='eraser']),
+.board-canvas:has(.ink-layer[data-mode='eraser']),
+.article-col:has(.ink-layer[data-mode='eraser']) {
+  cursor: cell;
+}
+
+.ink-flag {
+  display: none;
+}
+
+.ink-pen {
+  stroke: none;
+  pointer-events: none;
+}
+
+.ink-marker {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.ink-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: calc(var(--z-tree) + 3);
+}
+
+.ink-live[data-marker] {
+  opacity: .34;
+}
+
+/* 8. 60-120fps 零 React 重渲染手势预览层（拖拽绘形 / 缩放轮廓 / draw.io 实时对齐标线） */
+.live-guides {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: calc(var(--z-tree) + 4);
+}
+
+.live-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: calc(var(--z-tree) + 4);
+  border-radius: 10px;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  will-change: transform, width, height;
+}
+
+.live-box[data-shape='pill'] {
+  border-radius: 999px;
+}
+
+.live-box[data-shape='text'] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.live-box[data-shape='diamond'] {
+  border: none;
+  background: transparent;
+}
+
+.live-diamond {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: none;
+}
+
+.live-box[data-shape='diamond'] .live-diamond {
+  display: block;
+}
+
+.live-diamond polygon {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.live-size {
+  position: absolute;
+  right: 0;
+  bottom: -22px;
+  font: 500 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent);
+  white-space: nowrap;
+}

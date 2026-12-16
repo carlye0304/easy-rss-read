@@ -1,0 +1,27 @@
+{
+  "name": "easy-rss",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EasyRSS reader, sentence SRS, and MarginNote workspace monorepo",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.json --noEmit",
+    "knip": "knip",
+    "test": "pnpm -r run test",
+    "test:canvas": "node e2e/canvas-suite.mjs",
+    "test:e2e": "playwright test",
+    "build": "pnpm -r run build",
+    "dev:server": "pnpm --filter @easy-rss/server run dev",
+    "dev:web": "pnpm --filter @easy-rss/web run dev"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "@typescript-eslint/eslint-plugin": "^8.30.0",
+    "@typescript-eslint/parser": "^8.30.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-unicorn": "^56.0.1",
+    "knip": "^6.0.0",
+    "typescript": "~5.9.3"
+  }
+}

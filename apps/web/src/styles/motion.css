@@ -1,0 +1,209 @@
+/* 全局动效：曲线与时长统一取 tokens.css；各房间私有动画也只引用这里的 keyframes 与 token */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: .56;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes drain {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+@keyframes badge {
+  from {
+    transform: scale(.7);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes pop-one {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(.6);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(.96);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+@keyframes pulse-wash {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  30% {
+    background-color: var(--accent-soft);
+  }
+}
+
+@keyframes room-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  18% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.pop-in {
+  animation: badge var(--t4) var(--ease-pop);
+}
+
+.rise-in {
+  animation: rise var(--t2) var(--ease-out);
+}
+
+.room-enter {
+  animation: room-in var(--t4) var(--ease-out);
+}
+
+/* 飞行纸卡（摘录飞入画板、制卡飞入复习角标），由 util/fly.ts 挂到 body */
+.flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--z-drag);
+  width: 50px;
+  height: 32px;
+  margin: -16px 0 0 -25px;
+  border-radius: 5px;
+  background: var(--surface);
+  border-top: 3px solid var(--fly, var(--accent));
+  box-shadow: var(--stack);
+  pointer-events: none;
+}
+
+.flight.dot {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fly, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fly, var(--accent)) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--t1) !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .flight {
+    display: none;
+  }
+}

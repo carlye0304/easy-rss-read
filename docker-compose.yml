@@ -1,0 +1,17 @@
+services:
+  easy-rss:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: easy-rss
+    restart: unless-stopped
+    ports:
+      - "8780:8780"
+    env_file:
+      - .env
+    environment:
+      PORT: ${PORT:-8780}
+      DB_PATH: ${DB_PATH:-/data/easy-rss.db}
+      WEB_DIST: /app/apps/web/dist
+    volumes:
+      - ./data:/data
