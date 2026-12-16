@@ -1,6 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import type { MapNode } from '@easy-rss/shared'
+import { LAYER_DIR } from '@/domain/board'
+import type { LayerDir } from '@/domain/board'
 import { TOPIC_PLACE } from '@/domain/tree/batch'
 import type { TopicPlace } from '@/domain/tree/batch'
 import { TREE_ACT } from '@/domain/tree/moves'
@@ -28,6 +30,7 @@ export interface KeysIn {
   readonly onFold: (nodeId: string) => void
   readonly onSelect: (nodeId: string, additive: boolean) => void
   readonly onRemove: (fallbackId: string | null) => void
+  readonly onLayer: (nodeId: string, dir: LayerDir) => void
 }
 
 const KEY_ESC = 'Escape'
@@ -38,13 +41,16 @@ const KEY_DOWN = 'ArrowDown'
 const KEY_SPACE = ' '
 const KEY_DEL = 'Delete'
 const KEY_BACK = 'Backspace'
+const KEY_LBRACK = '['
+const KEY_RBRACK = ']'
 const KEY_F_LOW = 'f'
 const KEY_F_UP = 'F'
 const KEY_G_LOW = 'g'
 const KEY_G_UP = 'G'
 const KEY_M_LOW = 'm'
 const KEY_M_UP = 'M'
-const INPUT_SEL = 'input,textarea'
+const EV_KEY = 'keydown'
+const INPUT_SEL = 'input,textarea,select,[contenteditable="true"]'
 const NODE_SEL = '[data-node-id]'
 const ATTR_NODE = 'data-node-id'
 const BTN_SEL = 'button'
@@ -52,12 +58,53 @@ const MULTI_SEL = '[data-act="multi"]'
 const MIN_PAIR = 2
 
 export function useBoardKeys(input: KeysIn): (ev: ReactKeyboardEvent<HTMLElement>) => void {
+  useEffect(() => {
+    const onWinKey = (ev: KeyboardEvent): void => {
+      _winKey(ev, input)
+    }
+    window.addEventListener(EV_KEY, onWinKey)
+    return () => { window.removeEventListener(EV_KEY, onWinKey) }
+  }, [input])
+
   return useCallback(
     (ev: ReactKeyboardEvent<HTMLElement>): void => {
       _dispatchKey(ev, input)
     },
     [input],
   )
+}
+
+function _winKey(ev: KeyboardEvent, ctx: KeysIn): void {
+  if (ctx.hasPopup || ctx.selectedIds.length === 0 || _isInputTarget(ev.target)) {
+    return
+  }
+  if (ev.key === KEY_DEL || ev.key === KEY_BACK) {
+    ev.preventDefault()
+    ctx.captureFlip()
+    ctx.onRemove(null)
+    return
+  }
+  _layerKey(ev, ctx)
+}
+
+function _layerKey(ev: KeyboardEvent, ctx: KeysIn): void {
+  const singleId = ctx.selectedIds.length === 1 ? ctx.selectedIds[0] : undefined
+  if (!singleId || ev.altKey || ev.metaKey || ev.ctrlKey) {
+    return
+  }
+  if (ev.key === KEY_RBRACK) {
+    ev.preventDefault()
+    ctx.onLayer(singleId, ev.shiftKey ? LAYER_DIR.FRONT : LAYER_DIR.UP)
+    return
+  }
+  if (ev.key === KEY_LBRACK) {
+    ev.preventDefault()
+    ctx.onLayer(singleId, ev.shiftKey ? LAYER_DIR.BACK : LAYER_DIR.DOWN)
+  }
+}
+
+function _isInputTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(INPUT_SEL))
 }
 
 function _dispatchKey(ev: ReactKeyboardEvent<HTMLElement>, ctx: KeysIn): void {

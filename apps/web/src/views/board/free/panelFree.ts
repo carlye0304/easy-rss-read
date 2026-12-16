@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import type { NodeShape } from '@easy-rss/shared'
 import { BoardScene } from '@/components/board/live/BoardScene'
+import type { LayerDir } from '@/domain/board'
 import type { NodeSpot } from '@/domain/tree/layout'
 import type { Viewport } from '@/domain/tree/viewport'
 import * as freeOps from '@/store/canvas/canvas-ops'
@@ -26,6 +27,7 @@ export interface PanelFreeOut extends FreeBoxOut {
   readonly scene: BoardScene
   readonly onDrawDown: (ev: ReactPointerEvent<HTMLDivElement>) => void
   readonly onSetShape: (nodeId: string, shape: NodeShape) => void
+  readonly onLayer: (nodeId: string, dir: LayerDir) => void
   readonly onEditRel: (edgeId: string, label: string) => void
 }
 
@@ -61,6 +63,7 @@ export function usePanelFree(input: PanelFreeIn): PanelFreeOut {
     scene,
     onDrawDown,
     onSetShape: (id, shape) => { void freeOps.setNodeShape(id, shape) },
+    onLayer: (id, dir) => { void freeOps.moveNodeLayer(id, dir) },
     onEditRel: (edgeId, label) => { void freeOps.saveEdgeLabel(edgeId, label) },
   }
 }

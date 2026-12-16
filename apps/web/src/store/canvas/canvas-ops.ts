@@ -1,7 +1,10 @@
 import { NODE_KIND } from '@easy-rss/shared'
 import type { MapNode, NodeEdit, NodeShape } from '@easy-rss/shared'
 import * as api from '@/api/boards'
-import type { NodeBox } from '@/domain/board'
+import { LAYER_DIR } from '@/domain/board'
+import type { LayerDir, NodeBox } from '@/domain/board'
+import { bucketTree } from '@/domain/tree/forest'
+import { applyLocalMove } from '@/domain/tree/moves'
 import * as store from '@/store/board-store'
 
 const TEMP_PREFIX = 'tmp-node-'
@@ -124,6 +127,38 @@ export async function saveEdgeLabel(edgeId: string, label: string): Promise<void
     return
   }
   store.applyView(await api.editEdge(view.board.id, edgeId, label))
+}
+
+// 调整图形/节点叠放层级（置于顶层/底层、上移/下移一层），同时保持自由节点坐标与宽高不变
+export async function moveNodeLayer(nodeId: string, dir: LayerDir): Promise<void> {
+  const view = store.boardStore.get().view
+  const target = view?.nodes.find((item) => item.id === nodeId)
+  if (!view || !target) {
+    return
+  }
+  const sibs = bucketTree(view.nodes).get(target.parentId) ?? []
+  const idx = sibs.findIndex((item) => item.id === nodeId)
+  const next = _layerIdx(idx, sibs.length, dir)
+  if (idx < 0 || next === idx) {
+    return
+  }
+  const slot = { parentId: target.parentId, index: next }
+  store.boardStore.set({ view: { ...view, nodes: applyLocalMove(view.nodes, nodeId, slot) } })
+  if (nodeId.startsWith(TEMP_PREFIX)) {
+    return
+  }
+  store.applyView(await api.moveNode(view.board.id, nodeId, slot))
+}
+
+function _layerIdx(cur: number, len: number, dir: LayerDir): number {
+  const last = Math.max(0, len - 1)
+  if (dir === LAYER_DIR.FRONT) {
+    return last
+  }
+  if (dir === LAYER_DIR.BACK) {
+    return 0
+  }
+  return dir === LAYER_DIR.UP ? Math.min(last, cur + 1) : Math.max(0, cur - 1)
 }
 
 function _bumpRev(id: string): number {

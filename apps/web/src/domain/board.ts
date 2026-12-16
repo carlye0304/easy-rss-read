@@ -31,6 +31,15 @@ export interface OriginDot {
   readonly label: string
 }
 
+export const LAYER_DIR = Object.freeze({
+  FRONT: 'front',
+  BACK: 'back',
+  UP: 'up',
+  DOWN: 'down',
+} as const)
+
+export type LayerDir = (typeof LAYER_DIR)[keyof typeof LAYER_DIR]
+
 export const TAG_TONE = Object.freeze({
   YELLOW: 'yellow',
   GREEN: 'green',

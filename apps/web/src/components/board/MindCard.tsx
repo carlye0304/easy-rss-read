@@ -81,7 +81,10 @@ export const MindCard = memo(function MindCardInner({ spot, state, actions }: Mi
       style={_cardStyle(spot, box, state.shiftY)}
       onClick={(ev: MouseEvent<HTMLDivElement>) => {
         ev.stopPropagation()
-        if (!state.editing) { actions.onPick(node.id, ev.shiftKey || ev.metaKey) }
+        if (!state.editing) {
+          ev.currentTarget.focus({ preventScroll: true })
+          actions.onPick(node.id, ev.shiftKey || ev.metaKey)
+        }
       }}
       onPointerDown={(ev) => (!state.editing ? actions.onStartDrag(node.id, ev) : undefined)}
       onDoubleClick={(ev) => {

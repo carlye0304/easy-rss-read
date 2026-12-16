@@ -4,6 +4,8 @@ import type { Para } from '@easy-rss/shared'
 import { ROOM } from '@/domain/route'
 import type { Room } from '@/domain/route'
 import { PANEL, appStore, closePanel, exitFocus, setPrefs, setRoom, toggleFocus, toggleMap } from '@/store/app-store'
+import { boardStore, clearSelect } from '@/store/board-store'
+import { DRAW_MODE, inkStore, setDrawMode } from '@/store/canvas/ink-store'
 import { runSync, setScope, stepArticle, stepFeed } from '@/store/feed-store'
 import { activeParas, readerStore, setFocusSid, toggleArtRead, toggleArtStar, toggleBilingual, toggleClean } from '@/store/reader-store'
 import { closeLook } from '@/store/study-actions'
@@ -109,17 +111,25 @@ function _roomKey(ev: KeyboardEvent, room: Room): void {
     _runAlt(ev)
     return
   }
-  if (room !== ROOM.STUDIO) {
-    return
-  }
-  if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === KEY_F) {
-    ev.preventDefault()
-    toggleFocus()
+  if (room !== ROOM.STUDIO || _focusKey(ev) || _boardBrack(ev)) {
     return
   }
   if (!_inBoardSheet(ev.target)) {
     _handleReadKey(ev)
   }
+}
+
+function _focusKey(ev: KeyboardEvent): boolean {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== KEY_F) {
+    return false
+  }
+  ev.preventDefault()
+  toggleFocus()
+  return true
+}
+
+function _boardBrack(ev: KeyboardEvent): boolean {
+  return boardStore.get().selectedIds.length > 0 && (ev.key === KEY_LBRACK || ev.key === KEY_RBRACK)
 }
 
 function _isCmdK(ev: KeyboardEvent, room: Room): boolean {
@@ -138,34 +148,26 @@ function _inBoardSheet(target: EventTarget | null): boolean {
 }
 
 function _handleEsc(keysOpen: boolean, setKeysOpen: (open: boolean) => void): boolean {
-  if (keysOpen) {
-    setKeysOpen(false)
-    return true
+  const ink = inkStore.get()
+  const board = boardStore.get()
+  const steps: readonly (readonly [boolean, () => void])[] = [
+    [keysOpen, () => setKeysOpen(false)],
+    [appStore.get().panel !== PANEL.NONE, closePanel],
+    [isPillOpen(tutorStore.get().pillMode), () => setPillMode(PILL_MODE.ORB)],
+    [Boolean(readerStore.get().look), closeLook],
+    [ink.shape !== null || ink.mode !== DRAW_MODE.SELECT, () => setDrawMode(DRAW_MODE.SELECT)],
+    [board.selectedIds.length > 0 || board.multi, clearSelect],
+    [appStore.get().focusMode, exitFocus],
+  ]
+  const hit = steps.find(([cond]) => cond)
+  if (!hit) {
+    return false
   }
-  if (appStore.get().panel !== PANEL.NONE) {
-    closePanel()
-    return true
-  }
-  if (isPillOpen(tutorStore.get().pillMode)) {
-    setPillMode(PILL_MODE.ORB)
-    return true
-  }
-  if (readerStore.get().look) {
-    closeLook()
-    return true
-  }
-  if (appStore.get().focusMode) {
-    exitFocus()
-    return true
-  }
-  return false
+  hit[1]()
+  return true
 }
 
-function _sysKey(
-  ev: KeyboardEvent,
-  keysOpen: boolean,
-  setKeysOpen: (open: boolean) => void,
-): boolean {
+function _sysKey(ev: KeyboardEvent, keysOpen: boolean, setKeysOpen: (open: boolean) => void): boolean {
   const mod = ev.metaKey || ev.ctrlKey
   if (ev.key === KEY_QMARK && !mod) {
     ev.preventDefault()
@@ -183,11 +185,7 @@ function _sysKey(
   return _modKey(ev, keysOpen, setKeysOpen)
 }
 
-function _modKey(
-  ev: KeyboardEvent,
-  keysOpen: boolean,
-  setKeysOpen: (open: boolean) => void,
-): boolean {
+function _modKey(ev: KeyboardEvent, keysOpen: boolean, setKeysOpen: (open: boolean) => void): boolean {
   if (ev.key === KEY_SLASH) {
     ev.preventDefault()
     setKeysOpen(!keysOpen)

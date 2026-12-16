@@ -75,6 +75,10 @@ export function useFreeBox(input: FreeBoxIn): FreeBoxOut {
 
   const startFreeDrag = useCallback(
     (id: string, ev: ReactPointerEvent<HTMLElement>): void => {
+      if (ev.button !== 0) {
+        return
+      }
+      ev.stopPropagation()
       const op = _beginOp(inRef.current, id, OP_KIND.MOVE, RESIZE_DIR.SE, ev)
       if (op) {
         opRef.current = op

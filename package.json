@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.json --noEmit",
     "knip": "knip",
     "test": "pnpm -r run test",
+    "test:canvas": "node e2e/canvas-suite.mjs",
     "test:e2e": "playwright test",
     "build": "pnpm -r run build",
     "dev:server": "pnpm --filter @easy-rss/server run dev",

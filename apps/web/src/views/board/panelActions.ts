@@ -77,7 +77,7 @@ export function makeBatchOps(
   data: PanelData,
   openCreator: (place: TopicPlace, refId: string | null) => void,
   onEdit: (id: string) => void,
-  onShape: BatchOps['onShape'],
+  freeActs: Pick<BatchOps, 'onShape' | 'onLayer'>,
 ): BatchOps {
   const singleId = data.singleNode?.id ?? null
   return {
@@ -108,7 +108,8 @@ export function makeBatchOps(
       data.flip.captureFlip()
       store.focusBranch(id)
     },
-    onShape,
+    onShape: freeActs.onShape,
+    onLayer: freeActs.onLayer,
     onEdit,
   }
 }

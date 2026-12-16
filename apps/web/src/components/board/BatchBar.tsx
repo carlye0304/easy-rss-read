@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import {
+  BringToFront,
   Combine,
   Focus,
   Group,
@@ -7,6 +8,7 @@ import {
   IndentIncrease,
   Pencil,
   Plus,
+  SendToBack,
   Shapes,
   Square,
   Squircle,
@@ -16,8 +18,8 @@ import { NODE_SHAPE } from '@easy-rss/shared'
 import type { MapNode, NodeShape } from '@easy-rss/shared'
 import { FrameBoxIcon, LayersPlusIcon } from '@/components/board/BoardGlyphs'
 import type { DotStyle } from '@/components/board/NodeParts'
-import { BATCH_TAGS, TAG_NAME, tagVar } from '@/domain/board'
-import type { TagTone } from '@/domain/board'
+import { BATCH_TAGS, LAYER_DIR, TAG_NAME, tagVar } from '@/domain/board'
+import type { LayerDir, TagTone } from '@/domain/board'
 import { TREE_ACT } from '@/domain/tree/moves'
 import type { TreeAct } from '@/domain/tree/moves'
 
@@ -35,6 +37,7 @@ export interface BatchBarProps {
   readonly onFrame: (nodeId: string) => void
   readonly onFocus: (nodeId: string) => void
   readonly onShape: (nodeId: string, shape: NodeShape) => void
+  readonly onLayer: (nodeId: string, dir: LayerDir) => void
   readonly onEdit: (nodeId: string) => void
 }
 
@@ -132,6 +135,7 @@ function SingleTools(props: SingleToolsProps): ReactElement {
         <Shapes size={ICON_SIZE} />
       </button>
       <CornerBtn node={node} onShape={props.onShape} />
+      <LayerBtns nodeId={node.id} onLayer={props.onLayer} />
       <button type="button" aria-label="Edit" onClick={() => props.onEdit(node.id)}>
         <Pencil size={ICON_SIZE} />
       </button>
@@ -159,6 +163,19 @@ function CornerBtn({ node, onShape }: { readonly node: MapNode; readonly onShape
     >
       {sharp ? <Squircle size={ICON_SIZE} /> : <Square size={ICON_SIZE} />}
     </button>
+  )
+}
+
+function LayerBtns({ nodeId, onLayer }: { readonly nodeId: string; readonly onLayer: (id: string, dir: LayerDir) => void }): ReactElement {
+  return (
+    <>
+      <button type="button" aria-label="Bring to front" title="置于顶层 (])" onClick={() => onLayer(nodeId, LAYER_DIR.FRONT)}>
+        <BringToFront size={ICON_SIZE} />
+      </button>
+      <button type="button" aria-label="Send to back" title="置于底层 ([)" onClick={() => onLayer(nodeId, LAYER_DIR.BACK)}>
+        <SendToBack size={ICON_SIZE} />
+      </button>
+    </>
   )
 }
 

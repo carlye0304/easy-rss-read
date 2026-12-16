@@ -69,7 +69,10 @@ export function MapStage(props: MapStageProps): ReactElement {
 
   const handleClick = (ev: ReactMouseEvent<HTMLDivElement>): void => {
     setEditRel(null)
-    if (!props.shapeActive && ev.target === ev.currentTarget) {
+    if (props.shapeActive) {
+      return
+    }
+    if (ev.target === ev.currentTarget) {
       const hit = props.scene.hitRel({ x: ev.clientX, y: ev.clientY })
       if (hit) {
         if (ev.altKey) { props.onDropRel(hit.id) } else { setEditRel(hit) }

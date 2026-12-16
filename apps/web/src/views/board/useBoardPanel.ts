@@ -52,19 +52,18 @@ export function useBoardPanel(): PanelModel {
   const [creator, setCreator] = useState<CreatorState | null>(null)
   const [nudged, setNudged] = useState(false)
   const liveInkRef = useRef<HTMLCanvasElement | null>(null)
-  const freeBox = usePanelFree({
-    spots: data.layout.spots,
-    getVp: data.flip.getVp,
-    canvasRef: data.canvasRef,
-    worldRef: data.worldRef,
-    scene,
-  })
+  const freeBox = _useFreeTools(data, scene)
   const drag = _usePanelDrag(data, freeBox.shapeActive, scene)
   const openCreator = _useCreator(data.nodes, setEditingId, setCreator)
   const closePopup = _useClosePopup(setCreator, setEditingId)
   const baseCard = makeCardActions(data, drag, setCreator, setEditingId)
-  const cardActions = useMemo(() => _wrapCardActs(baseCard, drag, freeBox), [baseCard, drag, freeBox])
-
+  const cardActions = useMemo(() => _wrapCardActs(baseCard, drag, freeBox, data.selSet), [baseCard, drag, freeBox, data.selSet])
+  const hasPopup = creator !== null || editingId !== null
+  const onSheetKey = _usePanelKeys(data, drag, { hasPopup, openCreator, closePopup, onLayer: freeBox.onLayer })
+  const visualOf = _useVisualFn(data, drag, editingId)
+  const onCanvasDown = _useCanvasDown(freeBox, drag)
+  const onCrumb = _useCrumb(data.flip.captureFlip)
+  const freeActs = { onShape: freeBox.onSetShape, onLayer: freeBox.onLayer }
   return {
     data,
     drag,
@@ -73,15 +72,15 @@ export function useBoardPanel(): PanelModel {
     shapeActive: freeBox.shapeActive,
     nudged,
     creator,
-    visualOf: _useVisualFn(data, drag, editingId),
+    visualOf,
     cardActions,
     outlineActions: makeListActions(drag, baseCard),
-    batchOps: makeBatchOps(data, openCreator, baseCard.onStartEdit, freeBox.onSetShape),
-    onCanvasDown: _useCanvasDown(freeBox, drag),
-    onSheetKey: _usePanelKeys(data, drag, creator !== null || editingId !== null, openCreator, closePopup),
+    batchOps: makeBatchOps(data, openCreator, baseCard.onStartEdit, freeActs),
+    onCanvasDown,
+    onSheetKey,
     onAutoGroup: () => runAutoGroup(data.flip.captureFlip, setNudged),
     onNewRoot: () => openCreator(ops.TOPIC_PLACE.ROOT, data.snap.focusId),
-    onCrumb: _useCrumb(data.flip.captureFlip),
+    onCrumb,
     onToggleMulti: store.toggleMulti,
     onClearSel: store.clearSelect,
     onDropRel: (edgeId) => void ops.unlinkRelation(edgeId),
@@ -89,6 +88,16 @@ export function useBoardPanel(): PanelModel {
     onCreateTopic: (vals) => submitTopic(creator, vals, setCreator, data.flip.captureFlip),
     onCloseTopic: () => setCreator(null),
   }
+}
+
+function _useFreeTools(data: PanelData, scene: BoardScene): PanelFreeOut {
+  return usePanelFree({
+    spots: data.layout.spots,
+    getVp: data.flip.getVp,
+    canvasRef: data.canvasRef,
+    worldRef: data.worldRef,
+    scene,
+  })
 }
 
 function _useScene(): BoardScene {
@@ -134,11 +143,12 @@ function _wrapCardActs(
   base: NodeActions,
   drag: DragOut,
   freeBox: PanelFreeOut,
+  selSet: ReadonlySet<string>,
 ): NodeActions {
   return {
     ...base,
     onStartDrag: (id, ev) => {
-      if (freeBox.shapeActive) {
+      if (freeBox.shapeActive && !selSet.has(id)) {
         return
       }
       if (ev.shiftKey) {
@@ -189,13 +199,14 @@ function _usePanelDrag(data: PanelData, shapeActive: boolean, scene: BoardScene)
   })
 }
 
-function _usePanelKeys(
-  data: PanelData,
-  drag: DragOut,
-  hasPopup: boolean,
-  openCreator: (place: TopicPlace, refId: string | null) => void,
-  closePopup: () => void,
-): (ev: ReactKeyboardEvent<HTMLElement>) => void {
+interface PanelKeyActs {
+  readonly hasPopup: boolean
+  readonly openCreator: (place: TopicPlace, refId: string | null) => void
+  readonly closePopup: () => void
+  readonly onLayer: PanelFreeOut['onLayer']
+}
+
+function _usePanelKeys(data: PanelData, drag: DragOut, acts: PanelKeyActs): (ev: ReactKeyboardEvent<HTMLElement>) => void {
   return useBoardKeys({
     sheetRef: data.sheetRef,
     worldRef: data.worldRef,
@@ -204,19 +215,20 @@ function _usePanelKeys(
     multi: data.snap.multi,
     focusId: data.snap.focusId,
     dragging: drag.dragId !== null || drag.wire !== null || drag.marquee !== null,
-    hasPopup,
+    hasPopup: acts.hasPopup,
     captureFlip: data.flip.captureFlip,
     cancelDrag: drag.cancelDrag,
-    closePopup,
+    closePopup: acts.closePopup,
     onClearSel: store.clearSelect,
     onFocusBranch: store.focusBranch,
     onGroup: () => void ops.groupSelected(),
     onMerge: () => void ops.mergeSelected(),
     onStep: (id, act) => void ops.stepTreeNode(id, act),
-    onOpenCreator: openCreator,
+    onOpenCreator: acts.openCreator,
     onFold: (id) => void ops.toggleFold(id),
     onSelect: store.selectNode,
     onRemove: (id) => void ops.removeSelected(id),
+    onLayer: acts.onLayer,
   })
 }
 
